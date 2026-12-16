@@ -1,13 +1,12 @@
 #include "board_display.h"
 #include "board_pins.h"
-#include "board_i2c.h"
+#include "board_touch.h"
 #include "lcd_id.h"
 
 #include "driver/spi_master.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_sh8601.h"
-#include "esp_lcd_touch_ft5x06.h"
 #include "esp_lvgl_port.h"
 #include "esp_check.h"
 #include "esp_log.h"
@@ -100,30 +99,6 @@ static esp_err_t lcd_init(esp_lcd_panel_handle_t *out_panel)
     return ESP_OK;
 }
 
-static esp_err_t touch_init(void)
-{
-    esp_lcd_panel_io_handle_t tp_io = NULL;
-    esp_lcd_panel_io_i2c_config_t tp_io_cfg = ESP_LCD_TOUCH_IO_I2C_FT5x06_CONFIG();
-    tp_io_cfg.scl_speed_hz = BOARD_I2C_FREQ_HZ;
-    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_i2c(board_i2c_bus(), &tp_io_cfg, &tp_io), TAG, "touch io");
-
-    const esp_lcd_touch_config_t tp_cfg = {
-        .x_max = BOARD_LCD_H_RES,
-        .y_max = BOARD_LCD_V_RES,
-        .rst_gpio_num = GPIO_NUM_NC,
-        .int_gpio_num = GPIO_NUM_NC,
-    };
-    esp_lcd_touch_handle_t tp = NULL;
-    ESP_RETURN_ON_ERROR(esp_lcd_touch_new_i2c_ft5x06(tp_io, &tp_cfg, &tp), TAG, "ft5x06");
-
-    const lvgl_port_touch_cfg_t port_tp = {
-        .disp = s_disp,
-        .handle = tp,
-    };
-    ESP_RETURN_ON_FALSE(lvgl_port_add_touch(&port_tp), ESP_FAIL, TAG, "lvgl touch");
-    return ESP_OK;
-}
-
 esp_err_t board_display_init(void)
 {
     esp_lcd_panel_handle_t panel = NULL;
@@ -155,10 +130,10 @@ esp_err_t board_display_init(void)
 
     lvgl_port_lock(0);
     lv_display_set_rotation(s_disp, LV_DISPLAY_ROTATION_270);  /* same orientation as v0.2 */
+    esp_err_t err = board_touch_init(s_disp);
     lvgl_port_unlock();
-
-    if (touch_init() != ESP_OK) {
-        ESP_LOGW(TAG, "Dotyk FT3168 nie wystartował przez sterownik ft5x06");
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Dotyk FT3168 nie wystartował: %s", esp_err_to_name(err));
     }
     return ESP_OK;
 }

@@ -2,8 +2,14 @@
  * Stage 1 test screen - checks exactly what broke the previous LVGL 9 attempt:
  * orientation (sw rotate), RGB565 byte swap, RGB565A8 image with alpha + rotation,
  * wide arcs and touch coordinates. FPS/CPU comes from the LVGL perf monitor.
+ * Stage 2: time from time_service (needle = real seconds) and accelerometer.
  */
+#include <time.h>
 #include "test_screen.h"
+#include "time_service.h"
+#include "qmi8658.h"
+
+#define ONE_G           9.807f
 
 LV_IMAGE_DECLARE(img_test_needle);
 
@@ -14,13 +20,41 @@ LV_IMAGE_DECLARE(img_test_needle);
 static lv_obj_t *s_needle;
 static lv_obj_t *s_touch_label;
 static lv_obj_t *s_touch_dot;
+static lv_obj_t *s_time_label;
+static lv_obj_t *s_date_label;
+static lv_obj_t *s_acc_label;
 static lv_timer_t *s_timer;
-static int32_t s_angle;
 
 static void tick_cb(lv_timer_t *t)
 {
-    s_angle = (s_angle + 60) % 3600;   /* 6 deg per second, 0.1 deg units */
-    lv_image_set_rotation(s_needle, s_angle);
+    const time_t now = time(NULL);
+    struct tm local;
+    localtime_r(&now, &local);
+
+    /* needle points right at 0 deg; 12 o'clock = -90 deg; 0.1 deg units */
+    lv_image_set_rotation(s_needle, local.tm_sec * 60 - 900);
+
+    if (time_service_is_valid()) {
+        lv_label_set_text_fmt(s_time_label, "%02d:%02d:%02d", local.tm_hour, local.tm_min, local.tm_sec);
+        lv_label_set_text_fmt(s_date_label, "%02d.%02d.%04d", local.tm_mday, local.tm_mon + 1, local.tm_year + 1900);
+    } else {
+        lv_label_set_text(s_time_label, "--:--:--");
+        lv_label_set_text(s_date_label, "ustaw: time set");
+    }
+
+    float acc[3], gyro[3];
+    qmi8658_read_xyz(acc, gyro);
+    lv_label_set_text_fmt(s_acc_label, "acc %.2f %.2f %.2f g", acc[0] / ONE_G, acc[1] / ONE_G, acc[2] / ONE_G);
+}
+
+static lv_obj_t *text_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, int32_t y)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    lv_label_set_text(l, "");
+    lv_obj_set_style_text_font(l, font, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    lv_obj_align(l, LV_ALIGN_CENTER, 0, y);
+    return l;
 }
 
 static void touch_cb(lv_event_t *e)
@@ -89,7 +123,7 @@ static void test_enter(lv_obj_t *root)
     lv_label_set_text(s_touch_label, "dotknij ekranu");
     lv_obj_set_style_text_font(s_touch_label, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(s_touch_label, lv_color_hex(0xFFFF00), 0);
-    lv_obj_align(s_touch_label, LV_ALIGN_CENTER, 0, 70);
+    lv_obj_align(s_touch_label, LV_ALIGN_CENTER, 0, 150);
 
     s_touch_dot = lv_obj_create(root);
     lv_obj_remove_style_all(s_touch_dot);
@@ -100,8 +134,12 @@ static void test_enter(lv_obj_t *root)
     lv_obj_set_hidden(s_touch_dot, true);
     lv_obj_set_clickable(s_touch_dot, false);
 
-    s_angle = 0;
+    s_time_label = text_label(root, &lv_font_montserrat_24, 0xFFFFFF, 50);
+    s_date_label = text_label(root, &lv_font_montserrat_16, 0xAAAAAA, 80);
+    s_acc_label = text_label(root, &lv_font_montserrat_16, 0x00FFFF, 110);
+
     s_timer = lv_timer_create(tick_cb, 1000, NULL);
+    tick_cb(s_timer);
 }
 
 static void test_exit(void)
