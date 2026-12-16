@@ -15,6 +15,9 @@ Poprzednia działająca wersja (LVGL 8): `../smartwatch_v0.2/` — nie ruszać, 
 main/main.c                 ← app_main: board_i2c_init → board_display_init → rejestracja aplikacji → launcher_start
 components/board/           ← sprzęt: board_pins.h (WSZYSTKIE piny), board_i2c (jedna magistrala i2c_master), board_display (QSPI+LVGL+dotyk), lcd_id
 components/app_core/        ← app_t + launcher (rejestr aplikacji, przełączanie ekranów)
+components/drivers/         ← sterowniki układów (EXTRA_COMPONENT_DIRS): pcf85063 (RTC, UTC), qmi8658 (IMU, port QST z v0.2)
+components/time_service/    ← model czasu: RTC → settimeofday → localtime_r (TZ Europe/Warsaw), resync co 10 min
+components/cli/             ← konsola `watch>` na USB Serial/JTAG (/dev/ttyACM0), cli_register() dla nowych komend
 components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem (EXTRA_COMPONENT_DIRS)
   test_screen/              ← ekran testowy etapu 1
 ```
@@ -23,6 +26,10 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - `board_display_init()` → board_display.c — LCD (SH8601/CO5300 wykrywane `lcd_id_read()`), esp_lvgl_port (rotate 270°, swap bytes, rounder), dotyk FT3168 przez `esp_lcd_touch_ft5x06`
 - `board_display_set_brightness()` → board_display.c — komenda 0x51
 - `board_i2c_bus()` → board_i2c.c — wspólny uchwyt dla dotyku, RTC, IMU
+- `board_touch_init()` → board_touch.c — własny sterownik FT3168 (czeka na gotowość po resecie panelu, ponawia po NACK, trzyma ostatni stan)
+- `time_service_set_utc()/time_service_is_valid()` → time_service.c — jedyne miejsce zmiany czasu; reszta tylko `time()` + `localtime_r()`
+- `pcf85063_get_time()` → pcf85063.c — zwraca błąd przy fladze OS / wartościach poza zakresem (nigdy zer jako czasu)
+- `cli_register()` → cli.c — komendy: time, time set, imu, heap
 - `launcher_register()/launcher_open()` → launcher.c — aplikacja buduje UI w `on_enter(root)`, launcher kasuje `root` przy wyjściu
 
 ## Zasady
@@ -33,8 +40,10 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 
 ## Aktualny stan
 - [x] Etap 1: szkielet, LVGL 9 na sprzęcie — test na zegarku OK 2026-12-16 (orientacja, kolory, alfa+obrót, łuk, dotyk; ~50 FPS)
-- Panel w tym egzemplarzu: CO5300 (ID 0xFF). FT3168 co ~3,7 s nie odpowiada na I2C (log `FT5x06: I2C read error`) — dotyk działa, sprawa otwarta
+- Panel w tym egzemplarzu: CO5300 (ID 0xFF). FT3168 (ID 0x64) co ~3,7 s gubi jedną transakcję I2C (NACK) — obsłużone w board_touch.c
+- `timegm()` niedostępne w libc IDF 6 → `utc_to_epoch()` w time_service.c
 - Obrazki z v0.2: `tools/v8img_to_png.py` (tablica v8 → PNG, sekcja 32-bit) → `LVGLImage.py --cf RGB565A8`
-- [ ] Etap 2: model czasu (RTC → settimeofday) + RTC/IMU na `board_i2c`
-- [ ] Etap 3: przeniesienie UI z v0.2 (obrazki do regeneracji z PNG)
+- [x] Etap 2: model czasu, RTC/IMU na `board_i2c`, konsola USB — OK 2026-12-16
+- [ ] Etap 3: przeniesienie UI z v0.2 w stylu HUD z telefonu (vault 2.062: CORAL #FF4D4D, CYAN #5CF2E6, font Rajdhani)
+- [ ] Kalibracja IMU w tle (blokuje start ~2,6 s)
 - [ ] Etap 4: BLE (NimBLE: CTS, powiadomienia, pilot muzyki) + WiFi z koegzystencją
