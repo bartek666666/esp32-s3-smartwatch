@@ -42,9 +42,13 @@ static void tick_cb(lv_timer_t *t)
         lv_label_set_text(s_date_label, "ustaw: time set");
     }
 
-    float acc[3], gyro[3];
-    qmi8658_read_xyz(acc, gyro);
-    lv_label_set_text_fmt(s_acc_label, "acc %.2f %.2f %.2f g", acc[0] / ONE_G, acc[1] / ONE_G, acc[2] / ONE_G);
+    if (qmi8658_is_ready()) {
+        float acc[3], gyro[3];
+        qmi8658_read_xyz(acc, gyro);
+        lv_label_set_text_fmt(s_acc_label, "acc %.2f %.2f %.2f g", acc[0] / ONE_G, acc[1] / ONE_G, acc[2] / ONE_G);
+    } else {
+        lv_label_set_text(s_acc_label, "IMU: kalibracja...");
+    }
 }
 
 static lv_obj_t *text_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, int32_t y)

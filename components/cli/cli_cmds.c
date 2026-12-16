@@ -55,6 +55,10 @@ static int cmd_time(int argc, char **argv)
 
 static int cmd_imu(int argc, char **argv)
 {
+    if (!qmi8658_is_ready()) {
+        printf("IMU niegotowe (kalibracja albo brak odpowiedzi)\n");
+        return 1;
+    }
     float acc[3], gyro[3];
     qmi8658_read_xyz(acc, gyro);
     printf("acc [g]:    x=%6.3f y=%6.3f z=%6.3f\n", acc[0] / ONE_G, acc[1] / ONE_G, acc[2] / ONE_G);

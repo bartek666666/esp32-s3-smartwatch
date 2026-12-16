@@ -1,6 +1,7 @@
 #ifndef QMI8658_H
 #define QMI8658_H
 
+#include <stdbool.h>
 #include "driver/i2c_master.h"
 
 //#define QMI8658_SYNC_SAMPLE_MODE
@@ -343,6 +344,9 @@ extern unsigned char qmi8658_write_reg(unsigned char reg, unsigned char value);
 extern unsigned char qmi8658_read_reg(unsigned char reg, unsigned char* buf, unsigned short len);
 /* Returns 1 on success. Units: acc m/s^2, gyro rad/s (QMI8658_UINT_MG_DPS not defined). */
 extern unsigned char qmi8658_init(i2c_master_bus_handle_t bus);
+/* Runs qmi8658_init() in a background task; read data only when qmi8658_is_ready(). */
+void qmi8658_init_async(i2c_master_bus_handle_t bus);
+bool qmi8658_is_ready(void);
 extern void qmi8658_config_reg(unsigned char low_power);
 extern void qmi8658_enableSensors(unsigned char enableFlags);
 extern unsigned char qmi8658_readStatusInt(void);

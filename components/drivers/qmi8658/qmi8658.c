@@ -16,6 +16,7 @@ static const char *tag = "qmi8658";
 #define QMI8658_TIMEOUT_MS	50
 
 static i2c_master_dev_handle_t s_dev;
+static volatile bool s_ready;
 static qmi8658_state g_imu;
 #if defined(QMI8658_USE_CALI)
 static qmi8658_cali g_cali;
@@ -989,6 +990,26 @@ unsigned char qmi8658_do_selftest(void)
 }
 #endif
 
+bool qmi8658_is_ready(void)
+{
+	return s_ready;
+}
+
+static void init_task(void *bus)
+{
+	if (!qmi8658_init((i2c_master_bus_handle_t)bus))
+	{
+		ESP_LOGE(tag, "QMI8658 nie odpowiada");
+	}
+	vTaskDelete(NULL);
+}
+
+void qmi8658_init_async(i2c_master_bus_handle_t bus)
+{
+	/* on-demand calibration takes ~2.6 s - don't block boot; I2C only, so internal stack is fine */
+	xTaskCreate(init_task, "imu_init", 4096, bus, 2, NULL);
+}
+
 unsigned char qmi8658_init(i2c_master_bus_handle_t bus)
 {
 	const i2c_device_config_t dev_cfg = {
@@ -1015,6 +1036,7 @@ unsigned char qmi8658_init(i2c_master_bus_handle_t bus)
 #if defined(QMI8658_USE_CALI)
 		memset(&g_cali, 0, sizeof(g_cali));
 #endif
+		s_ready = true;
 		return 1;
 	}
 	else
