@@ -9,13 +9,32 @@
 
 ui_palette_t ui_pal;
 
+const uint32_t ui_color_presets[16] = {
+    0xFF3B3B, 0xFF4D4D, 0xFF7A1A, 0xFFB000, 0xFFE14D, 0xB6FF3B, 0x39E66A, 0x3BFFB0,
+    0x5CF2E6, 0x4DC3FF, 0x3B7BFF, 0x6A4DFF, 0xA64DFF, 0xFF6AD5, 0xFF3BA7, 0xF2F2F2,
+};
+
+static lv_color_t scale(uint32_t c, float f)
+{
+    return lv_color_make((uint8_t)(((c >> 16) & 0xFF) * f), (uint8_t)(((c >> 8) & 0xFF) * f), (uint8_t)((c & 0xFF) * f));
+}
+
+void ui_theme_set_colors(uint32_t main, uint32_t secondary)
+{
+    ui_pal.main = lv_color_hex(main);
+    ui_pal.secondary = lv_color_hex(secondary);
+    /* same derivation as hud-wallpaper Palette.load(); exact v1 values for the defaults */
+    ui_pal.bg_top = main == UI_DEFAULT_MAIN ? lv_color_hex(0x2B0E13) : scale(main, 0.17f);
+    ui_pal.ink = main == UI_DEFAULT_MAIN ? lv_color_hex(0x140609) : scale(main, 0.08f);
+    ui_pal.bg_bottom = secondary == UI_DEFAULT_SECONDARY
+                           ? lv_color_hex(0x0A0D16)
+                           : lv_color_make(8 + ((secondary >> 16) & 0xFF) / 40, 8 + ((secondary >> 8) & 0xFF) / 40,
+                                           12 + (secondary & 0xFF) / 40);
+}
+
 void ui_theme_init(void)
 {
-    ui_pal.main = lv_color_hex(0xFF4D4D);
-    ui_pal.secondary = lv_color_hex(0x5CF2E6);
-    ui_pal.bg_top = lv_color_hex(0x2B0E13);
-    ui_pal.bg_bottom = lv_color_hex(0x0A0D16);
-    ui_pal.ink = lv_color_hex(0x140609);
+    ui_theme_set_colors(UI_DEFAULT_MAIN, UI_DEFAULT_SECONDARY);
 }
 
 lv_point_t ui_polar(int32_t radius, float angle_deg)
@@ -86,6 +105,14 @@ static void draw_base(lv_layer_t *layer)
     }
 }
 
+static void canvas_delete_cb(lv_event_t *e)
+{
+    lv_draw_buf_t *buf = lv_canvas_get_draw_buf(lv_event_get_target_obj(e));
+    if (buf) {
+        lv_draw_buf_destroy(buf);
+    }
+}
+
 lv_obj_t *ui_theme_bg_create(lv_obj_t *parent, ui_bg_draw_cb_t extra, void *user)
 {
     lv_draw_buf_t *buf = lv_draw_buf_create(UI_SCREEN_SIZE, UI_SCREEN_SIZE, LV_COLOR_FORMAT_RGB565, 0);
@@ -94,6 +121,7 @@ lv_obj_t *ui_theme_bg_create(lv_obj_t *parent, ui_bg_draw_cb_t extra, void *user
     lv_canvas_set_draw_buf(canvas, buf);
     lv_obj_set_pos(canvas, 0, 0);
     lv_obj_set_clickable(canvas, false);
+    lv_obj_add_event_cb(canvas, canvas_delete_cb, LV_EVENT_DELETE, NULL);   /* free the 434 KB buffer */
     ui_theme_bg_redraw(canvas, extra, user);
     return canvas;
 }

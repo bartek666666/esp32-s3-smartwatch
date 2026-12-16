@@ -55,6 +55,66 @@ static void tile_changed_cb(lv_event_t *e)
     }
 }
 
+static void destroy_app(int i)
+{
+    if (s_apps[i]->on_destroy) {
+        s_apps[i]->on_destroy();
+    }
+    lv_obj_clean(s_tiles[i]);
+}
+
+static void set_home_async(void *face)
+{
+    if (s_current == 0 && s_apps[0]->on_hide) {
+        s_apps[0]->on_hide();
+    }
+    destroy_app(0);
+    s_apps[0] = face;
+    s_apps[0]->on_create(s_tiles[0]);
+    if (s_current == 0 && s_apps[0]->on_show) {
+        s_apps[0]->on_show();
+    }
+    ESP_LOGI(TAG, "Tarcza: %s", s_apps[0]->name);
+}
+
+static void create_panel(void);
+
+static void rebuild_async(void *arg)
+{
+    if (s_current >= 0 && s_apps[s_current]->on_hide) {
+        s_apps[s_current]->on_hide();
+    }
+    for (int i = 0; i < s_app_cnt; i++) {
+        destroy_app(i);
+        s_apps[i]->on_create(s_tiles[i]);
+    }
+    lv_obj_delete(s_panel);
+    s_panel_open = false;
+    create_panel();
+    if (s_current >= 0 && s_apps[s_current]->on_show) {
+        s_apps[s_current]->on_show();
+    }
+    ESP_LOGI(TAG, "Przebudowano UI");
+}
+
+void launcher_set_home(const app_t *face)
+{
+    lvgl_port_lock(0);
+    if (s_tileview && face != s_apps[0]) {
+        lv_async_call(set_home_async, (void *)face);
+    }
+    lvgl_port_unlock();
+}
+
+void launcher_rebuild_all(void)
+{
+    lvgl_port_lock(0);
+    if (s_tileview) {
+        lv_async_call(rebuild_async, NULL);
+    }
+    lvgl_port_unlock();
+}
+
 static void panel_anim_y(void *obj, int32_t v)
 {
     lv_obj_set_y(obj, v);

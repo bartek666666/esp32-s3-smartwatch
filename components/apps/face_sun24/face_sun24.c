@@ -9,15 +9,12 @@
 #include "ui_theme.h"
 #include "sun_calc.h"
 #include "time_service.h"
+#include "settings_store.h"
 #include "esp_log.h"
 
 LV_IMAGE_DECLARE(img_needle_hour);
 LV_IMAGE_DECLARE(img_needle_min);
 LV_IMAGE_DECLARE(img_needle_sec);
-
-/* Location is fixed until the Settings app (stage 3b): Warszawa */
-#define LOC_LAT         52.23
-#define LOC_LON         21.01
 
 #define RING_R_OUT      223     /* sun ring, inside the theme's outer ring (230) */
 #define RING_WIDTH      22
@@ -158,7 +155,8 @@ static void draw_dial(lv_layer_t *layer, void *user)
 
 static void update_sun(const struct tm *local, time_t now)
 {
-    sun_calc(local->tm_year + 1900, local->tm_mon + 1, local->tm_mday, LOC_LAT, LOC_LON,
+    const settings_t *cfg = settings_get();
+    sun_calc(local->tm_year + 1900, local->tm_mon + 1, local->tm_mday, cfg->lat, cfg->lon,
              time_service_utc_offset_min(now), &s_sun);
     s_sun_yday = local->tm_yday;
     ui_theme_bg_redraw(s_bg, draw_dial, NULL);
@@ -258,9 +256,17 @@ static void face_hide(void)
     lv_timer_pause(s_timer);
 }
 
+static void face_destroy(void)
+{
+    lv_timer_delete(s_timer);
+    s_timer = NULL;
+    s_sun_yday = -1;
+}
+
 const app_t face_sun24_app = {
     .name = "Tarcza 24h",
     .on_create = face_create,
     .on_show = face_show,
     .on_hide = face_hide,
+    .on_destroy = face_destroy,
 };

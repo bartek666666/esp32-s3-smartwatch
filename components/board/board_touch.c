@@ -69,6 +69,11 @@ static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
     data->state = last_state;
 }
 
+uint32_t board_touch_err_count(void)
+{
+    return s_err_cnt;
+}
+
 esp_err_t board_touch_init(lv_display_t *disp)
 {
     const i2c_device_config_t cfg = {

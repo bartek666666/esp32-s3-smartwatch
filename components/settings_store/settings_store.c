@@ -1,0 +1,126 @@
+#include "settings_store.h"
+#include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "nvs_flash.h"
+#include "nvs.h"
+#include "esp_log.h"
+
+#define SETTINGS_VERSION    1
+#define NVS_NS              "watch"
+#define NVS_KEY             "cfg"
+#define SAVE_DELAY_MS       2000
+#define MAX_SUBSCRIBERS     8
+
+static const char *TAG = "settings";
+static settings_t s_cfg;
+static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
+static TaskHandle_t s_worker;
+static settings_cb_t s_subs[MAX_SUBSCRIBERS];
+static int s_sub_cnt;
+
+static void set_defaults(settings_t *s)
+{
+    *s = (settings_t){
+        .version = SETTINGS_VERSION,
+        .face = SETTINGS_FACE_SUN24,
+        .brightness = 200,
+        .night = 0,
+        .lat = 52.23f,          /* Warszawa */
+        .lon = 21.01f,
+        .color_main = 0xFF4D4D,
+        .color_secondary = 0x5CF2E6,
+    };
+}
+
+static void save_task(void *arg)
+{
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        /* debounce: wait until no change for SAVE_DELAY_MS */
+        while (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(SAVE_DELAY_MS)) > 0) {
+        }
+        settings_t copy;
+        taskENTER_CRITICAL(&s_lock);
+        copy = s_cfg;
+        taskEXIT_CRITICAL(&s_lock);
+
+        nvs_handle_t h;
+        esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+        if (err == ESP_OK) {
+            err = nvs_set_blob(h, NVS_KEY, &copy, sizeof(copy));
+            if (err == ESP_OK) {
+                err = nvs_commit(h);
+            }
+            nvs_close(h);
+        }
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "Zapisano do NVS");
+        } else {
+            ESP_LOGE(TAG, "Zapis NVS nieudany: %s", esp_err_to_name(err));
+        }
+    }
+}
+
+esp_err_t settings_init(void)
+{
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_LOGW(TAG, "NVS do wyczyszczenia (%s)", esp_err_to_name(err));
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "nvs_flash_init: %s", esp_err_to_name(err));
+        set_defaults(&s_cfg);
+        return err;
+    }
+
+    set_defaults(&s_cfg);
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        settings_t loaded;
+        size_t len = sizeof(loaded);
+        if (nvs_get_blob(h, NVS_KEY, &loaded, &len) == ESP_OK && len == sizeof(loaded) &&
+            loaded.version == SETTINGS_VERSION) {
+            s_cfg = loaded;
+            ESP_LOGI(TAG, "Wczytano: tarcza %u, jasność %u, noc %u, %.2f/%.2f", s_cfg.face, s_cfg.brightness,
+                     s_cfg.night, s_cfg.lat, s_cfg.lon);
+        } else {
+            ESP_LOGI(TAG, "Brak zapisanych ustawień - domyślne");
+        }
+        nvs_close(h);
+    }
+    xTaskCreate(save_task, "settings_save", 4096, NULL, 1, &s_worker);
+    return ESP_OK;
+}
+
+const settings_t *settings_get(void)
+{
+    return &s_cfg;
+}
+
+void settings_update(void (*fn)(settings_t *s, void *ctx), void *ctx)
+{
+    taskENTER_CRITICAL(&s_lock);
+    settings_t tmp = s_cfg;
+    taskEXIT_CRITICAL(&s_lock);
+    fn(&tmp, ctx);
+    taskENTER_CRITICAL(&s_lock);
+    s_cfg = tmp;
+    taskEXIT_CRITICAL(&s_lock);
+
+    if (s_worker) {
+        xTaskNotifyGive(s_worker);
+    }
+    for (int i = 0; i < s_sub_cnt; i++) {
+        s_subs[i](&s_cfg);
+    }
+}
+
+void settings_subscribe(settings_cb_t cb)
+{
+    if (s_sub_cnt < MAX_SUBSCRIBERS) {
+        s_subs[s_sub_cnt++] = cb;
+    }
+}

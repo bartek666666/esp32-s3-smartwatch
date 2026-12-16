@@ -12,6 +12,7 @@
 
 static const char *TAG = "time";
 static volatile bool s_valid;
+static volatile int32_t s_last_diff = INT32_MIN;
 
 /* UTC broken-down time -> epoch (timegm() is not exposed by IDF's libc config). Days-from-civil, H. Hinnant. */
 static time_t utc_to_epoch(const struct tm *t)
@@ -48,6 +49,7 @@ static void resync_task(void *arg)
             continue;
         }
         const long diff = (long)(time(NULL) - rtc);
+        s_last_diff = diff;
         if (!s_valid || labs(diff) >= RESYNC_MIN_DIFF_S) {
             const struct timeval tv = {.tv_sec = rtc};
             settimeofday(&tv, NULL);
@@ -109,6 +111,11 @@ int time_service_utc_offset_min(time_t t)
     struct tm local;
     localtime_r(&t, &local);
     return (int)((utc_to_epoch(&local) - t) / 60);
+}
+
+int32_t time_service_last_resync_diff(void)
+{
+    return s_last_diff;
 }
 
 bool time_service_is_valid(void)

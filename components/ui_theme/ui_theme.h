@@ -24,8 +24,20 @@ LV_FONT_DECLARE(font_hud_clock_72);
 #define UI_SCREEN_SIZE  466
 #define UI_CENTER       233
 
-/* Default palette; later (stage 3b) main/secondary come from settings like on the phone. */
+/* Default palette (same as the phone). */
 void ui_theme_init(void);
+
+/* Palette from two colors (0xRRGGBB); background and ink derived like Palette.load() on the phone.
+ * Rebuild the UI afterwards (launcher_rebuild_all) - widgets read ui_pal when created. */
+void ui_theme_set_colors(uint32_t main, uint32_t secondary);
+
+#define UI_DEFAULT_MAIN         0xFF4D4D
+#define UI_DEFAULT_SECONDARY    0x5CF2E6
+#define UI_NIGHT_MAIN           0xFF3B3B
+#define UI_NIGHT_SECONDARY      0x8A1C1C
+
+/* 16 presets from the phone's color picker (SettingsActivity.kt swatches) */
+extern const uint32_t ui_color_presets[16];
 
 /* Draws face-specific static content on top of the base background (called once, layer of the canvas). */
 typedef void (*ui_bg_draw_cb_t)(lv_layer_t *layer, void *user);
