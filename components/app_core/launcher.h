@@ -2,9 +2,19 @@
 
 #include "app.h"
 
+/* Register in carousel order; the first one is "home" (the active watch face). */
 void launcher_register(const app_t *app);
-/* Opens app (by pointer) and closes the current one. Thread-safe (takes LVGL lock). */
-void launcher_open(const app_t *app);
-/* Opens the first registered app. */
+
+/* Builds the carousel and the pull-down notification panel. Call once, after board_display_init(). */
 void launcher_start(void);
+
+/* Side button: closes the notification panel, otherwise scrolls back home. Thread-safe. */
+void launcher_home(void);
+
 const app_t *launcher_current(void);
+
+/* Animated scroll to carousel page idx. Thread-safe. */
+void launcher_scroll_to(int idx);
+
+/* Content area of the notification panel (filled by the notifications module in stage 3c). */
+lv_obj_t *launcher_notif_content(void);

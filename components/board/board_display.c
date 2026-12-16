@@ -14,7 +14,7 @@
 static const char *TAG = "board_display";
 
 #define LCD_HOST            SPI2_HOST
-#define LCD_BUF_LINES       (BOARD_LCD_V_RES / 2)
+#define LCD_BUF_LINES       46      /* ~1/10 screen, x3 (double buffer + rotation) in internal DMA RAM */
 #define LCD_CO5300_X_GAP    6
 #define LVGL_TASK_STACK     (64 * 1024)
 
@@ -114,13 +114,13 @@ esp_err_t board_display_init(void)
         .io_handle = s_io,
         .panel_handle = panel,
         .buffer_size = BOARD_LCD_H_RES * LCD_BUF_LINES,
-        .double_buffer = false,
+        .double_buffer = true,
         .hres = BOARD_LCD_H_RES,
         .vres = BOARD_LCD_V_RES,
         .rounder_cb = lcd_rounder_cb,
         .color_format = LV_COLOR_FORMAT_RGB565,
         .flags = {
-            .buff_spiram = 1,
+            .buff_dma = 1,
             .sw_rotate = 1,
             .swap_bytes = 1,
         },

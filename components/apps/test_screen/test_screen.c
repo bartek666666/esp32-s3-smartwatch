@@ -82,7 +82,7 @@ static lv_obj_t *color_box(lv_obj_t *parent, uint32_t color, int32_t x)
     return box;
 }
 
-static void test_enter(lv_obj_t *root)
+static void test_create(lv_obj_t *root)
 {
     lv_obj_set_style_bg_color(root, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
@@ -143,17 +143,23 @@ static void test_enter(lv_obj_t *root)
     s_acc_label = text_label(root, &lv_font_montserrat_16, 0x00FFFF, 110);
 
     s_timer = lv_timer_create(tick_cb, 1000, NULL);
-    tick_cb(s_timer);
+    lv_timer_pause(s_timer);
 }
 
-static void test_exit(void)
+static void test_show(void)
 {
-    lv_timer_delete(s_timer);
-    s_timer = NULL;
+    tick_cb(s_timer);
+    lv_timer_resume(s_timer);
+}
+
+static void test_hide(void)
+{
+    lv_timer_pause(s_timer);
 }
 
 const app_t test_screen_app = {
     .name = "Test LVGL 9",
-    .on_enter = test_enter,
-    .on_exit = test_exit,
+    .on_create = test_create,
+    .on_show = test_show,
+    .on_hide = test_hide,
 };

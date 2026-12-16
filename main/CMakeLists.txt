@@ -1,4 +1,4 @@
 idf_component_register(
   SRCS "main.c"
   INCLUDE_DIRS "."
-  PRIV_REQUIRES board app_core time_service qmi8658 cli test_screen)
+  PRIV_REQUIRES board app_core ui_theme time_service qmi8658 cli face_sun24 test_screen)

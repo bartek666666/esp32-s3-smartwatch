@@ -104,6 +104,13 @@ esp_err_t time_service_set_utc(time_t utc)
     return err;
 }
 
+int time_service_utc_offset_min(time_t t)
+{
+    struct tm local;
+    localtime_r(&t, &local);
+    return (int)((utc_to_epoch(&local) - t) / 60);
+}
+
 bool time_service_is_valid(void)
 {
     return s_valid;
