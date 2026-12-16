@@ -12,14 +12,17 @@ Poprzednia działająca wersja (LVGL 8): `../smartwatch_v0.2/` — nie ruszać, 
 
 ## Struktura katalogów
 ```
-main/main.c                 ← app_main: board_i2c_init → time_service_init → qmi8658_init → board_display_init → aplikacje → launcher_start → cli_start
+main/main.c                 ← app_main: board_i2c_init → time_service_init → qmi8658_init_async → board_display_init → ui_theme_init → aplikacje → launcher_start → board_button_init → cli_start (+ komenda bench)
 components/board/           ← sprzęt: board_pins.h (WSZYSTKIE piny), board_i2c (jedna magistrala i2c_master), board_display (QSPI+LVGL+dotyk), lcd_id
-components/app_core/        ← app_t + launcher (rejestr aplikacji, przełączanie ekranów)
+components/app_core/        ← app_t (on_create/on_show/on_hide) + launcher = karuzela lv_tileview + panel powiadomień (gest w dół, lv_layer_top)
+components/ui_theme/        ← paleta HUD (vault 2.062), fonty Rajdhani (tools/gen_fonts.sh), tło na canvasie, helpery (ui_polar, ramka, etykieta)
+components/sun_calc/        ← wschód/zachód + zmierzchy, czyste C, test: tools/test/test_sun_calc.c (gcc na hoście)
 components/drivers/         ← sterowniki układów (EXTRA_COMPONENT_DIRS): pcf85063 (RTC, UTC), qmi8658 (IMU, port QST z v0.2)
 components/time_service/    ← model czasu: RTC → settimeofday → localtime_r (TZ Europe/Warsaw), resync co 10 min
 components/cli/             ← konsola `watch>` na USB Serial/JTAG (/dev/ttyACM0), cli_register() dla nowych komend
 components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem (EXTRA_COMPONENT_DIRS)
-  test_screen/              ← ekran testowy etapu 1
+  face_sun24/               ← tarcza A: 24h, pierścień faz słońca rysowany na tle, wskazówki z v0.2
+  test_screen/              ← ekran testowy (ostatni kafel, do zastąpienia aplikacją Info w 3b)
 ```
 
 ## Mapa kodu — kluczowe symbole
@@ -30,12 +33,16 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - `time_service_set_utc()/time_service_is_valid()` → time_service.c — jedyne miejsce zmiany czasu; reszta tylko `time()` + `localtime_r()`
 - `pcf85063_get_time()` → pcf85063.c — zwraca błąd przy fladze OS / wartościach poza zakresem (nigdy zer jako czasu)
 - `cli_register()` → cli.c — komendy: time, time set, imu, heap
-- `launcher_register()/launcher_open()` → launcher.c — aplikacja buduje UI w `on_enter(root)`, launcher kasuje `root` przy wyjściu
+- `launcher_register()/launcher_start()/launcher_home()` → launcher.c — kolejność rejestracji = kolejność kafli, kafel 0 = tarcza; `on_show/on_hide` przy zmianie kafla (timery tylko na widocznej stronie)
+- `ui_theme_bg_create()/ui_theme_bg_redraw()` → ui_theme.c — statyczne tło + callback rysujący treść tarczy
+- `board_button_init()` → board_button.c — BOOT (GPIO0), callback z taska przycisku
 
 ## Zasady
 - Każde wywołanie lv_* spoza taska LVGL pod `lvgl_port_lock()/lvgl_port_unlock()`; callbacki aplikacji (`on_enter`/`on_exit`, eventy, `lv_timer`) już są w kontekście LVGL
 - Task LVGL ma stos 64 KB w PSRAM → nigdy nie robić w nim operacji na flashu (NVS, init WiFi/BT) — przekazać do osobnego taska ze stosem w INTERNAL
 - LVGL 9.6: zamiast `lv_obj_add_flag/remove_flag` używać `lv_obj_set_hidden()/lv_obj_set_clickable()/...` (stare są deprecated)
+- Wyświetlacz: bufory 466×46 ×3 (double + obrót) w RAM wewn. DMA — flush ~10 ms; nie wracać do buforów w PSRAM (52 ms). `DRAW_UNIT_CNT=2` nic nie daje
+- Panel na `lv_layer_top` musi mieć `lv_obj_set_gesture_bubble(false)`
 - Pamięć LVGL: `LV_USE_CLIB_MALLOC` (malloc systemowy, PSRAM). NIE wracać do wbudowanej puli TLSF — to wywaliło migrację w 03.2026
 
 ## Aktualny stan
@@ -44,6 +51,8 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - `timegm()` niedostępne w libc IDF 6 → `utc_to_epoch()` w time_service.c
 - Obrazki z v0.2: `tools/v8img_to_png.py` (tablica v8 → PNG, sekcja 32-bit) → `LVGLImage.py --cf RGB565A8`
 - [x] Etap 2: model czasu, RTC/IMU na `board_i2c`, konsola USB — OK 2026-12-16
-- [ ] Etap 3: przeniesienie UI z v0.2 w stylu HUD z telefonu (vault 2.062: CORAL #FF4D4D, CYAN #5CF2E6, font Rajdhani)
-- [ ] Kalibracja IMU w tle (blokuje start ~2,6 s)
+- [x] Etap 3a: motyw HUD, karuzela + panel powiadomień, tarcza 24h ze słońcem, IMU w tle — OK 2026-12-16
+- [ ] Etap 3b: tarcza B (cyfrowa HUD), Ustawienia (NVS przez task w INTERNAL), Info
+- [ ] Etap 3c: lista powiadomień, pilot muzyki
+- [ ] FT3168: ~4-sekundowe okresy braku odpowiedzi (2× w 11 min)
 - [ ] Etap 4: BLE (NimBLE: CTS, powiadomienia, pilot muzyki) + WiFi z koegzystencją
