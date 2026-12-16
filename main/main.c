@@ -9,7 +9,7 @@
 #include "launcher.h"
 #include "cli.h"
 #include "face_sun24.h"
-#include "test_screen.h"
+#include "info.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_lvgl_port.h"
@@ -100,6 +100,13 @@ static int cmd_cfg(int argc, char **argv)
     return 0;
 }
 
+static int cmd_bat(int argc, char **argv)
+{
+    const uint32_t mv = board_battery_mv();
+    printf("bateria: %lu mV, %u%%\n", (unsigned long)mv, board_battery_percent(mv));
+    return 0;
+}
+
 void app_main(void)
 {
     settings_init();
@@ -113,7 +120,7 @@ void app_main(void)
 
     apply_palette(&s_applied);
     launcher_register(face_app(s_applied.face));     /* home */
-    launcher_register(&test_screen_app);
+    launcher_register(&info_app);
     launcher_start();
     settings_subscribe(on_settings);
     ESP_ERROR_CHECK(board_button_init(launcher_home));
@@ -122,5 +129,7 @@ void app_main(void)
     cli_register(&bench);
     static const esp_console_cmd_t cfg = {.command = "cfg", .help = "Ustawienia: cfg [bright N|night 0/1|face N|color RRGGBB RRGGBB|loc LAT LON]", .func = cmd_cfg};
     cli_register(&cfg);
+    static const esp_console_cmd_t bat = {.command = "bat", .help = "Napięcie baterii", .func = cmd_bat};
+    cli_register(&bat);
     ESP_ERROR_CHECK(cli_start());
 }
