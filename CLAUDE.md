@@ -12,7 +12,7 @@ Poprzednia działająca wersja (LVGL 8): `../smartwatch_v0.2/` — nie ruszać, 
 
 ## Struktura katalogów
 ```
-main/main.c                 ← app_main: board_i2c_init → board_display_init → rejestracja aplikacji → launcher_start
+main/main.c                 ← app_main: board_i2c_init → time_service_init → qmi8658_init → board_display_init → aplikacje → launcher_start → cli_start
 components/board/           ← sprzęt: board_pins.h (WSZYSTKIE piny), board_i2c (jedna magistrala i2c_master), board_display (QSPI+LVGL+dotyk), lcd_id
 components/app_core/        ← app_t + launcher (rejestr aplikacji, przełączanie ekranów)
 components/drivers/         ← sterowniki układów (EXTRA_COMPONENT_DIRS): pcf85063 (RTC, UTC), qmi8658 (IMU, port QST z v0.2)
@@ -23,7 +23,7 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 ```
 
 ## Mapa kodu — kluczowe symbole
-- `board_display_init()` → board_display.c — LCD (SH8601/CO5300 wykrywane `lcd_id_read()`), esp_lvgl_port (rotate 270°, swap bytes, rounder), dotyk FT3168 przez `esp_lcd_touch_ft5x06`
+- `board_display_init()` → board_display.c — LCD (SH8601/CO5300 wykrywane `lcd_id_read()`), esp_lvgl_port (rotate 270°, swap bytes, rounder), potem `board_touch_init()`
 - `board_display_set_brightness()` → board_display.c — komenda 0x51
 - `board_i2c_bus()` → board_i2c.c — wspólny uchwyt dla dotyku, RTC, IMU
 - `board_touch_init()` → board_touch.c — własny sterownik FT3168 (czeka na gotowość po resecie panelu, ponawia po NACK, trzyma ostatni stan)
