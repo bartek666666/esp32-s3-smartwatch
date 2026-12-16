@@ -10,6 +10,7 @@
 #include "cli.h"
 #include "face_sun24.h"
 #include "info.h"
+#include "settings_app.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_lvgl_port.h"
@@ -121,6 +122,7 @@ void app_main(void)
     apply_palette(&s_applied);
     launcher_register(face_app(s_applied.face));     /* home */
     launcher_register(&info_app);
+    launcher_register(&settings_app);
     launcher_start();
     settings_subscribe(on_settings);
     ESP_ERROR_CHECK(board_button_init(launcher_home));
