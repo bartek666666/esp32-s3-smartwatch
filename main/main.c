@@ -7,8 +7,10 @@
 #include "qmi8658.h"
 #include "ui_theme.h"
 #include "launcher.h"
+#include "quick_menu.h"
 #include "cli.h"
 #include "face_sun24.h"
+#include "face_digital.h"
 #include "info.h"
 #include "settings_app.h"
 #include "freertos/FreeRTOS.h"
@@ -24,7 +26,7 @@ static settings_t s_applied;
 
 static const app_t *face_app(uint8_t face)
 {
-    return &face_sun24_app;     /* stage 3b step 4 adds the digital face */
+    return face == 1 ? &face_digital_app : &face_sun24_app;
 }
 
 static void apply_palette(const settings_t *s)
@@ -51,6 +53,128 @@ static void on_settings(const settings_t *s)
         launcher_set_home(face_app(s->face));
     }
     s_applied = *s;
+}
+
+/* ---- quick menu (tap on the face): top half shortcuts, bottom half toggles ---- */
+
+#define PAGE_INFO       1
+#define PAGE_SETTINGS   2
+
+static lv_obj_t *s_flashlight;
+
+static void flashlight_off(void)
+{
+    lv_obj_delete(s_flashlight);
+    s_flashlight = NULL;
+    const settings_t *s = settings_get();
+    board_display_set_brightness(s->night ? NIGHT_BRIGHTNESS : s->brightness);
+}
+
+static void flashlight_tap_cb(lv_event_t *e)
+{
+    flashlight_off();
+}
+
+static void act_flashlight(void)
+{
+    s_flashlight = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_flashlight);
+    lv_obj_set_size(s_flashlight, UI_SCREEN_SIZE, UI_SCREEN_SIZE);
+    lv_obj_set_style_bg_color(s_flashlight, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(s_flashlight, LV_OPA_COVER, 0);
+    lv_obj_set_scrollable(s_flashlight, false);
+    lv_obj_set_gesture_bubble(s_flashlight, false);
+    lv_obj_add_event_cb(s_flashlight, flashlight_tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
+    board_display_set_brightness(255);
+}
+
+static void act_info(void)
+{
+    launcher_scroll_to(PAGE_INFO);
+}
+
+static void act_settings(void)
+{
+    launcher_scroll_to(PAGE_SETTINGS);
+}
+
+static void toggle_face(settings_t *s, void *ctx)
+{
+    s->face = s->face == SETTINGS_FACE_DIGITAL ? SETTINGS_FACE_SUN24 : SETTINGS_FACE_DIGITAL;
+}
+
+static void act_face(void)
+{
+    settings_update(toggle_face, NULL);
+}
+
+static const char *val_face(void)
+{
+    return settings_get()->face == SETTINGS_FACE_DIGITAL ? "CYFROWA" : "24H";
+}
+
+static void toggle_night(settings_t *s, void *ctx)
+{
+    s->night = !s->night;
+}
+
+static void act_night(void)
+{
+    settings_update(toggle_night, NULL);
+}
+
+static bool is_night(void)
+{
+    return settings_get()->night;
+}
+
+/* 25 / 50 / 75 / 100 % cyclically */
+static void step_brightness(settings_t *s, void *ctx)
+{
+    const int pct = (s->brightness * 100 + 127) / 255;
+    const int next = pct >= 100 ? 25 : (pct / 25 + 1) * 25;
+    s->brightness = (uint8_t)(next * 255 / 100);
+}
+
+static void act_brightness(void)
+{
+    settings_update(step_brightness, NULL);
+}
+
+static bool is_bright(void)
+{
+    return true;
+}
+
+static const char *val_brightness(void)
+{
+    static char buf[8];
+    snprintf(buf, sizeof(buf), "%d%%", (settings_get()->brightness * 100 + 127) / 255);
+    return buf;
+}
+
+/* clockwise from 9 o'clock: INFO, TARCZA (top), USTAWIENIA | JASNOŚĆ, LATARKA (bottom), NOC */
+static const quick_menu_item_t s_menu[QUICK_MENU_SEGMENTS] = {
+    {"INFO", act_info, NULL, NULL},
+    {"TARCZA", act_face, NULL, val_face},
+    {"USTAWIENIA", act_settings, NULL, NULL},
+    {"JASNOŚĆ", act_brightness, is_bright, val_brightness},
+    {"LATARKA", act_flashlight, NULL, NULL},
+    {"NOC", act_night, is_night, NULL},
+};
+
+/* BOOT: flashlight off, otherwise menu / panel / home (launcher_home) */
+static void on_button(void)
+{
+    lvgl_port_lock(0);
+    const bool light = s_flashlight != NULL;
+    if (light) {
+        flashlight_off();
+    }
+    lvgl_port_unlock();
+    if (!light) {
+        launcher_home();
+    }
 }
 
 /* bench: scroll the carousel back and forth (perf data goes to the LVGL perf monitor) */
@@ -123,9 +247,10 @@ void app_main(void)
     launcher_register(face_app(s_applied.face));     /* home */
     launcher_register(&info_app);
     launcher_register(&settings_app);
+    quick_menu_set_items(s_menu);
     launcher_start();
     settings_subscribe(on_settings);
-    ESP_ERROR_CHECK(board_button_init(launcher_home));
+    ESP_ERROR_CHECK(board_button_init(on_button));
 
     static const esp_console_cmd_t bench = {.command = "bench", .help = "Przewijanie karuzeli (pomiar FPS)", .func = cmd_bench};
     cli_register(&bench);

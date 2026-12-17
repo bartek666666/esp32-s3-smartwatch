@@ -3,6 +3,7 @@
  * swipe down anywhere = notification panel sliding from the top (on lv_layer_top), swipe up closes it.
  */
 #include "launcher.h"
+#include "quick_menu.h"
 #include "ui_theme.h"
 #include "esp_lvgl_port.h"
 #include "esp_log.h"
@@ -222,7 +223,9 @@ void launcher_start(void)
 void launcher_home(void)
 {
     lvgl_port_lock(0);
-    if (s_panel_open) {
+    if (quick_menu_close()) {
+        /* BOOT closes the menu first */
+    } else if (s_panel_open) {
         panel_set_open(false);
     } else if (s_tileview) {
         lv_tileview_set_tile_by_index(s_tileview, 0, 0, LV_ANIM_ON);

@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 18 px
  * Bpp: 4
- * Opts: --font /run/media/bartek/Blue/elektronika/hud-wallpaper/app/src/main/res/font/rajdhani_semibold.ttf -r 0x20-0x7E,0xB0,0xB7,0x104,0x105,0x106,0x107,0x118,0x119,0x141,0x142,0x143,0x144,0xD3,0xF3,0x15A,0x15B,0x179,0x17A,0x17B,0x17C --size 18 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name font_hud_18 -o components/ui_theme/fonts/font_hud_18.c
+ * Opts: --font /run/media/bartek/Blue/elektronika/hud-wallpaper/app/src/main/res/font/rajdhani_semibold.ttf -r 0x20-0x7E,0xB0,0xB7,0x104,0x105,0x106,0x107,0x118,0x119,0x141,0x142,0x143,0x144,0xD3,0xF3,0x15A,0x15B,0x179,0x17A,0x17B,0x17C --size 18 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h --lv-font-name font_hud_18 --lv-fallback lv_font_montserrat_16 -o components/ui_theme/fonts/font_hud_18.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
@@ -1064,6 +1064,7 @@ static lv_font_fmt_txt_dsc_t font_dsc = {
 #endif
 };
 
+extern const lv_font_t lv_font_montserrat_16;
 
 
 /*-----------------
@@ -1089,7 +1090,7 @@ lv_font_t font_hud_18 = {
 #endif
     .dsc = &font_dsc,          /*The custom font data. Will be accessed by `get_glyph_bitmap/dsc` */
 #if LV_VERSION_CHECK(8, 2, 0) || LVGL_VERSION_MAJOR >= 9
-    .fallback = NULL,
+    .fallback = &lv_font_montserrat_16,
 #endif
     .user_data = NULL,
 };

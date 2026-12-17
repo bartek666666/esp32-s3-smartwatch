@@ -7,6 +7,7 @@
 #include <time.h>
 #include "face_sun24.h"
 #include "ui_theme.h"
+#include "quick_menu.h"
 #include "sun_calc.h"
 #include "time_service.h"
 #include "settings_store.h"
@@ -215,6 +216,8 @@ static lv_obj_t *needle(lv_obj_t *parent, const lv_image_dsc_t *img, lv_color_t 
 static void face_create(lv_obj_t *root)
 {
     s_bg = ui_theme_bg_create(root, draw_dial, NULL);
+    lv_obj_set_clickable(s_bg, true);   /* tap = quick menu; swipes still scroll the carousel */
+    lv_obj_add_event_cb(s_bg, quick_menu_tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
 
     s_sun_label = ui_theme_label(root, &font_hud_18, ui_pal.main, "");
     lv_obj_align(s_sun_label, LV_ALIGN_CENTER, 0, -62);

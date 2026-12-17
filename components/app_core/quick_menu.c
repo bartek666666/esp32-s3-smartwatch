@@ -1,0 +1,196 @@
+/*
+ * Round quick menu: overlay on lv_layer_top with non-clickable arc segments and ONE clickable
+ * full-screen object; the hit segment comes from the touch angle and radius (v0.2's clickable
+ * arcs never worked reliably).
+ */
+#include <math.h>
+#include "quick_menu.h"
+#include "ui_theme.h"
+
+#define SEG_DEG         (360 / QUICK_MENU_SEGMENTS)
+#define SEG_START_DEG   270             /* ui_polar angle where item 0 begins (9 o'clock) */
+#define SEG_GAP_DEG     2
+#define SEG_R_OUT       225
+#define SEG_WIDTH       72
+#define SEG_R_IN        (SEG_R_OUT - SEG_WIDTH)
+#define LABEL_R         ((SEG_R_OUT + SEG_R_IN) / 2)
+#define CENTER_R        70
+#define AUTO_CLOSE_MS   10000
+#define ANIM_MS         200
+
+static const quick_menu_item_t *s_items;
+static lv_obj_t *s_overlay;
+static lv_obj_t *s_arc[QUICK_MENU_SEGMENTS];
+static lv_obj_t *s_label[QUICK_MENU_SEGMENTS];
+static lv_obj_t *s_center;
+static lv_timer_t *s_close_timer;
+
+void quick_menu_set_items(const quick_menu_item_t *items)
+{
+    s_items = items;
+}
+
+/* Colors from ui_pal every time - a toggle (night mode) may have just changed the palette */
+static void refresh(void)
+{
+    lv_obj_set_style_bg_color(s_overlay, ui_pal.bg_bottom, 0);
+    lv_obj_set_style_bg_color(s_center, ui_pal.ink, 0);
+    lv_obj_set_style_border_color(s_center, ui_pal.main, 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(s_center, 0), ui_pal.main, 0);
+
+    for (int i = 0; i < QUICK_MENU_SEGMENTS; i++) {
+        const quick_menu_item_t *it = &s_items[i];
+        lv_color_t arc, text;
+        lv_opa_t opa;
+        if (!it->is_on) {
+            arc = ui_pal.secondary;
+            opa = 70;
+            text = ui_pal.secondary;
+        } else if (it->is_on()) {
+            arc = ui_pal.main;
+            opa = 230;
+            text = ui_pal.ink;
+        } else {
+            arc = ui_pal.main;
+            opa = 60;
+            text = ui_pal.main;
+        }
+        lv_obj_set_style_arc_color(s_arc[i], arc, LV_PART_MAIN);
+        lv_obj_set_style_arc_opa(s_arc[i], opa, LV_PART_MAIN);
+        lv_obj_set_style_text_color(s_label[i], text, 0);
+        if (it->value) {
+            lv_label_set_text_fmt(s_label[i], "%s\n%s", it->label, it->value());
+        } else {
+            lv_label_set_text(s_label[i], it->label);
+        }
+    }
+}
+
+static void close_timer_cb(lv_timer_t *t)
+{
+    quick_menu_close();
+}
+
+/* Segment index under the touch point, -1 = centre, -2 = outside the ring */
+static int hit_test(lv_point_t p)
+{
+    const float dx = p.x - UI_CENTER, dy = p.y - UI_CENTER;
+    const float r = sqrtf(dx * dx + dy * dy);
+    if (r < SEG_R_IN - 10) {
+        return -1;
+    }
+    if (r > UI_CENTER) {
+        return -2;
+    }
+    float deg = atan2f(dx, -dy) * 180.0f / (float)M_PI;     /* 0 = top, clockwise */
+    deg = fmodf(deg - SEG_START_DEG + 720.0f, 360.0f);
+    return (int)(deg / SEG_DEG) % QUICK_MENU_SEGMENTS;
+}
+
+static void click_cb(lv_event_t *e)
+{
+    lv_point_t p;
+    lv_indev_get_point(lv_indev_active(), &p);
+    const int idx = hit_test(p);
+    if (idx < 0) {
+        quick_menu_close();
+        return;
+    }
+    const quick_menu_item_t *it = &s_items[idx];
+    if (!it->is_on) {
+        quick_menu_close();         /* shortcut: close first so the action can open something on top */
+        it->action();
+        return;
+    }
+    it->action();
+    lv_timer_reset(s_close_timer);
+    if (s_overlay) {
+        refresh();
+    }
+}
+
+static void anim_opa(void *obj, int32_t v)
+{
+    lv_obj_set_style_opa(obj, v, 0);
+}
+
+static lv_obj_t *segment(int i)
+{
+    lv_obj_t *arc = lv_arc_create(s_overlay);
+    lv_obj_set_size(arc, SEG_R_OUT * 2, SEG_R_OUT * 2);
+    lv_obj_center(arc);
+    /* lv_arc: 0 deg = 3 o'clock; ui_polar: 0 = 12 o'clock */
+    const int start = SEG_START_DEG + i * SEG_DEG + SEG_GAP_DEG - 90;
+    lv_arc_set_bg_angles(arc, start % 360, (start + SEG_DEG - 2 * SEG_GAP_DEG) % 360);
+    lv_obj_set_style_arc_width(arc, SEG_WIDTH, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(arc, false, LV_PART_MAIN);
+    lv_obj_set_style_arc_opa(arc, LV_OPA_TRANSP, LV_PART_INDICATOR);
+    lv_obj_remove_style(arc, NULL, LV_PART_KNOB);
+    lv_obj_set_clickable(arc, false);
+    return arc;
+}
+
+void quick_menu_open(void)
+{
+    if (s_overlay || !s_items) {
+        return;
+    }
+    s_overlay = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_overlay);
+    lv_obj_set_size(s_overlay, UI_SCREEN_SIZE, UI_SCREEN_SIZE);
+    lv_obj_set_style_bg_opa(s_overlay, 215, 0);
+    lv_obj_set_scrollable(s_overlay, false);
+    lv_obj_set_gesture_bubble(s_overlay, false);     /* swipes must not reach the carousel / panel */
+    lv_obj_add_event_cb(s_overlay, click_cb, LV_EVENT_SHORT_CLICKED, NULL);
+
+    for (int i = 0; i < QUICK_MENU_SEGMENTS; i++) {
+        s_arc[i] = segment(i);
+        s_label[i] = ui_theme_label(s_overlay, &font_hud_18, ui_pal.secondary, "");
+        lv_obj_set_style_text_align(s_label[i], LV_TEXT_ALIGN_CENTER, 0);
+        const lv_point_t c = ui_polar(LABEL_R, SEG_START_DEG + i * SEG_DEG + SEG_DEG / 2.0f);
+        lv_obj_align(s_label[i], LV_ALIGN_CENTER, c.x - UI_CENTER, c.y - UI_CENTER);
+    }
+
+    s_center = lv_obj_create(s_overlay);
+    lv_obj_remove_style_all(s_center);
+    lv_obj_set_size(s_center, CENTER_R * 2, CENTER_R * 2);
+    lv_obj_center(s_center);
+    lv_obj_set_style_radius(s_center, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(s_center, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_center, 2, 0);
+    lv_obj_set_clickable(s_center, false);
+    lv_obj_t *x = ui_theme_label(s_center, &font_hud_24, ui_pal.main, "// MENU\n" LV_SYMBOL_CLOSE);
+    lv_obj_set_style_text_align(x, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_center(x);
+
+    refresh();
+
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, s_overlay);
+    lv_anim_set_exec_cb(&a, anim_opa);
+    lv_anim_set_values(&a, LV_OPA_TRANSP, LV_OPA_COVER);
+    lv_anim_set_duration(&a, ANIM_MS);
+    lv_anim_start(&a);
+
+    s_close_timer = lv_timer_create(close_timer_cb, AUTO_CLOSE_MS, NULL);
+}
+
+void quick_menu_tap_cb(lv_event_t *e)
+{
+    if (lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_NONE) {
+        quick_menu_open();
+    }
+}
+
+bool quick_menu_close(void)
+{
+    if (!s_overlay) {
+        return false;
+    }
+    lv_timer_delete(s_close_timer);
+    s_close_timer = NULL;
+    lv_obj_delete(s_overlay);       /* also stops the open animation (var deleted) */
+    s_overlay = NULL;
+    return true;
+}
