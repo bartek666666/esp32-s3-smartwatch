@@ -12,12 +12,15 @@ Poprzednia działająca wersja (LVGL 8): `../smartwatch_v0.2/` — nie ruszać, 
 
 ## Struktura katalogów
 ```
-main/main.c                 ← app_main: settings_init → board_i2c_init → time_service_init → qmi8658_init_async → board_battery_init → board_display_init → paleta → aplikacje → launcher_start → board_button_init → cli_start; on_settings() = jedyne miejsce zamiany ustawień na stan sprzętu/UI; pozycje okrągłego menu + latarka; komendy bench/cfg/bat
+main/main.c                 ← app_main: settings_init → notif/music init → board_i2c_init → time_service_init → qmi8658_init_async → board_battery_init → board_display_init → screen_power → paleta → aplikacje → launcher_start → board_button_init → gadgetbridge_init (BLE) → wifi_link_init → cli_start; on_settings() = jedyne miejsce zamiany ustawień na stan sprzętu/UI; pozycje okrągłego menu + latarka; komendy bench/cfg/bat
 components/board/           ← sprzęt: board_pins.h (WSZYSTKIE piny), board_i2c (jedna magistrala i2c_master), board_display (QSPI+LVGL+dotyk), board_touch (FT3168), board_battery (ADC), board_button, lcd_id
-components/app_core/        ← app_t (on_create/on_show/on_hide/on_destroy) + launcher = karuzela lv_tileview + panel powiadomień (gest w dół, lv_layer_top) + quick_menu (okrągłe menu po stuknięciu w tarczę)
+components/app_core/        ← app_t (on_create/on_show/on_hide/on_destroy) + launcher = karuzela lv_tileview + panel powiadomień (gest w dół, lv_layer_top) + quick_menu (okrągłe menu po stuknięciu w tarczę) + tool_view (pełnoekranowe narzędzia z APLIKACJE, toast) + ring_kb (klawiatura-pierścień)
 components/settings_store/  ← ustawienia w RAM + zapis NVS przez worker (stos INTERNAL, 2 s po zmianie), settings_subscribe; nowe pola TYLKO na końcu struktury + SETTINGS_VERSION++ (starszy krótszy blob = migracja)
-components/notifications/   ← magazyn 10 powiadomień (kolejność dodania), notif_add() thread-safe — w etapie 4 woła go BLE; komenda notif
-components/music_remote/    ← stan odtwarzacza telefonu + komendy do backendu (BLE w etapie 4), bez backendu symulacja; komenda music
+components/notifications/   ← magazyn 10 powiadomień (kolejność dodania), thread-safe; notif_add_ext(ext_id) = powiadomienie z telefonu (ten sam id GB zastępuje wpis); komenda notif
+components/music_remote/    ← stan odtwarzacza telefonu + komendy do backendu (Gadgetbridge); ostatni utwór w RTC_NOINIT (przeżywa reset); komenda music
+components/ble_link/        ← NimBLE: peripheral z Nordic UART (reklama "Bangle.js 2012"), składanie linii, notify w kawałkach MTU; skan (observer) dla BLE SKAN
+components/gadgetbridge/    ← protokół Bangle.js: task gb + kolejka; gb_parse.c = czyste C (test: tools/test_gb_parse.c na hoście); komenda gb [linia]
+components/wifi_link/       ← WiFi NA ŻĄDANIE (init/deinit na każde zadanie, mutex): NTP (po starcie + co 24 h, najsilniejsza znana sieć), skan, join; do 32 znanych sieci w NVS "wifi"; komenda wifi
 components/screen_power/    ← JEDYNE miejsce ustawiania jasności; wygaszanie po bezczynności, budzenie (dotyk połykany na lv_layer_sys)
 components/ui_theme/        ← paleta HUD (vault 2.062), fonty Rajdhani (tools/gen_fonts.sh), tło na canvasie, helpery (ui_polar, ramka, etykieta)
 components/sun_calc/        ← wschód/zachód + zmierzchy, czyste C, test: tools/test/test_sun_calc.c (gcc na hoście)
@@ -29,6 +32,8 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
   face_digital/             ← tarcza B: karta TIME z telefonu (pas ostrzegawczy, skala sekund z 60 lv_line)
   notif_ui/                 ← lista w panelu powiadomień, baner (lv_layer_top), licznik ✉ dla tarcz
   music/                    ← pilot muzyki (panel AUDIO z telefonu)
+  wifi_scan/                ← skaner WiFi (tool_view), stuknięcie = połącz, przytrzymanie = nowe hasło
+  ble_scan/                 ← skaner BLE (tool_view), producent z Company ID
   info/                     ← stan systemu (bateria, RTC, IMU, pamięć, błędy dotyku)
   settings/                 ← lista ustawień (przełączniki, suwak, steppery czasu/daty/lokalizacji)
   test_screen/              ← ekran testowy, niezarejestrowany (diagnostyka)
@@ -51,6 +56,9 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - `launcher_show(app)` → launcher.c — przewinięcie do kafla aplikacji (nie używać indeksów); `launcher_set_panel_builder()` — treść panelu odtwarzana przy rebuild
 - `notif_subscribe()/music_remote_subscribe()` — callback w tasku zmieniającym stan (BLE/CLI) → UI przerzuca przez `lvgl_port_lock` + `lv_async_call`
 - `screen_power_wake()` → screen_power.c — zwraca true, jeśli ekran był zgaszony (wtedy nie wykonywać akcji zdarzenia)
+- `ble_link_send()/ble_link_subscribe()` → ble_link.c — „połączony” dopiero po subskrypcji TX przez telefon; nie wołać send z taska hosta NimBLE
+- `wifi_link_join()/wifi_link_scan()/wifi_link_ntp_sync()` → wifi_link.c — blokujące, wołać z osobnego taska (nie LVGL)
+- `tool_view_open()/tool_view_toast()` → tool_view.c; `ring_kb_open()` → ring_kb.c; BOOT zamyka kolejno: menu → klawiatura → narzędzie → panel → tarcza
 
 ## Zasady
 - Każde wywołanie lv_* spoza taska LVGL pod `lvgl_port_lock()/lvgl_port_unlock()`; callbacki aplikacji (`on_enter`/`on_exit`, eventy, `lv_timer`) już są w kontekście LVGL
@@ -61,6 +69,9 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - Stuknięcie w tarczę: sprawdzić `lv_indev_get_gesture_dir() == LV_DIR_NONE` — swipe pionowy nie jest scrollem karuzeli i LVGL zgłasza go jako kliknięcie
 - Fonty HUD mają fallback Montserrat (symbole LVGL); nowe rozmiary generować przez `tools/gen_fonts.sh` z `--lv-fallback`
 - Paleta: widgety biorą kolory z `ui_pal` w `on_create`; po zmianie palety przebudowa (`launcher_rebuild_all`), nie przemalowywanie
+- Gadgetbridge wysyła tytuł utworu TYLKO przy zmianie (nigdy po ponownym połączeniu) — nie szukać błędu po stronie zegarka; linie do telefonu kończyć `\r\n` (GB obcina znak przed LF)
+- Otwarcie /dev/ttyACM0 resetuje zegarek (DTR z cdc_acm) — do długich testów stały logger (scratchpad serd.py + FIFO)
+- Budżet RAM wewn.: ~85 KB wolnego z BLE, minimum ~25 KB w trakcie skanu WiFi — nowe rzeczy na stałe w PSRAM
 - Pamięć LVGL: `LV_USE_CUSTOM_MALLOC` → `board_lv_mem.c` (`heap_caps_malloc` w PSRAM, fallback na internal). Zwykły malloc dawał obiekty <16 KB do RAM wewn. (154 → 203 KB wolnego po zmianie, FPS bez zmian). NIE wracać do wbudowanej puli TLSF — to wywaliło migrację w 03.2026
 
 ## Aktualny stan
@@ -76,4 +87,4 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - [x] Etap 3c: powiadomienia (lista, baner, licznik), menu wielopoziomowe, pilot muzyki, wygaszanie ekranu — OK 2026-12-17 (`978d3ef`)
 - Polskie znaki wpisane w konsoli giną (linenoise ESP) — testować ASCII; teksty z kodu/BLE są OK
 - [ ] FT3168: ~4-sekundowe okresy braku odpowiedzi (2× w 11 min)
-- [ ] Etap 4: BLE (NimBLE: CTS, powiadomienia, pilot muzyki) + WiFi z koegzystencją
+- [x] Etap 4: Gadgetbridge (powiadomienia, połączenia, muzyka w obie strony, czas, bateria), WiFi + NTP, skanery WiFi/BLE, klawiatura-pierścień, zapamiętane sieci — OK 2026-12-17 (`378d961`)
