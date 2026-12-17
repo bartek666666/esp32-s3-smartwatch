@@ -1,12 +1,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
 #include "music_remote.h"
 #include "cli.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "esp_timer.h"
 #include "esp_log.h"
+#include "esp_attr.h"
+#include "esp_rom_crc.h"
 
 #define MAX_SUBS    2
 #define VOL_STEP    10
@@ -18,6 +21,46 @@ static SemaphoreHandle_t s_mutex;
 static music_backend_t s_backend;
 static music_cb_t s_subs[MAX_SUBS];
 static int s_sub_cnt;
+
+/*
+ * Last track survives a reset in RTC memory: Gadgetbridge sends track info only when it changes
+ * and never on reconnect, so after a reboot the watch would show nothing until the next track.
+ */
+#define KEEP_MAGIC  0x4D555331u
+typedef struct {
+    uint32_t magic;
+    char title[sizeof(((music_state_t *)0)->title)];
+    char artist[sizeof(((music_state_t *)0)->artist)];
+    uint32_t duration_s;
+    uint32_t crc;
+} keep_t;
+static RTC_NOINIT_ATTR keep_t s_keep;
+
+static uint32_t keep_crc(void)
+{
+    return esp_rom_crc32_le(0, (const uint8_t *)&s_keep, offsetof(keep_t, crc));
+}
+
+static void keep_save(void)     /* caller holds the mutex */
+{
+    s_keep.magic = KEEP_MAGIC;
+    memcpy(s_keep.title, s_state.title, sizeof(s_keep.title));
+    memcpy(s_keep.artist, s_state.artist, sizeof(s_keep.artist));
+    s_keep.duration_s = s_state.duration_s;
+    s_keep.crc = keep_crc();
+}
+
+static void keep_restore(void)
+{
+    if (s_keep.magic != KEEP_MAGIC || s_keep.crc != keep_crc()) {
+        return;
+    }
+    s_keep.title[sizeof(s_keep.title) - 1] = '\0';
+    s_keep.artist[sizeof(s_keep.artist) - 1] = '\0';
+    strcpy(s_state.title, s_keep.title);
+    strcpy(s_state.artist, s_keep.artist);
+    s_state.duration_s = s_keep.duration_s;
+}
 
 static void notify(void)
 {
@@ -69,12 +112,18 @@ void music_remote_set_connected(bool connected)
 void music_remote_set_track(const char *app, const char *title, const char *artist, uint32_t duration_s)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
+    char t[sizeof(s_state.title)];
+    copy_utf8(t, title ? title : "", sizeof(t));
+    if (strcmp(t, s_state.title) != 0) {
+        /* new track: position from 0 (the phone resends info for the same track, e.g. once dur is known) */
+        s_state.position_s = 0;
+        s_position_at_us = esp_timer_get_time();
+    }
     copy_utf8(s_state.app, app ? app : "", sizeof(s_state.app));
-    copy_utf8(s_state.title, title ? title : "", sizeof(s_state.title));
+    strcpy(s_state.title, t);
     copy_utf8(s_state.artist, artist ? artist : "", sizeof(s_state.artist));
     s_state.duration_s = duration_s;
-    s_state.position_s = 0;
-    s_position_at_us = esp_timer_get_time();
+    keep_save();
     xSemaphoreGive(s_mutex);
     notify();
 }
@@ -177,6 +226,7 @@ void music_remote_init(void)
 {
     s_mutex = xSemaphoreCreateMutex();
     s_state.volume = 50;
+    keep_restore();
     static const esp_console_cmd_t cmd = {
         .command = "music",
         .help = "Pilot muzyki: music [set \"TYTUŁ\" \"WYKONAWCA\" SEK [APP] | play | pause | on | off]",

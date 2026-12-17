@@ -114,20 +114,22 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
         s_conn = ev->connect.conn_handle;
         s_line_len = 0;
         ESP_LOGI(TAG, "połączono");
-        notify_subs(true);
         return 0;
 
     case BLE_GAP_EVENT_DISCONNECT:
         ESP_LOGI(TAG, "rozłączono (0x%x)", ev->disconnect.reason);
         s_conn = BLE_HS_CONN_HANDLE_NONE;
-        s_tx_subscribed = false;
-        notify_subs(false);
+        if (s_tx_subscribed) {
+            s_tx_subscribed = false;
+            notify_subs(false);
+        }
         advertise();
         return 0;
 
     case BLE_GAP_EVENT_SUBSCRIBE:
-        if (ev->subscribe.attr_handle == s_tx_handle) {
+        if (ev->subscribe.attr_handle == s_tx_handle && ev->subscribe.cur_notify != s_tx_subscribed) {
             s_tx_subscribed = ev->subscribe.cur_notify;
+            notify_subs(s_tx_subscribed);       /* the phone is ready only once it listens to TX */
         }
         return 0;
 

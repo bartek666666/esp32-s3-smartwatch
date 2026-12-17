@@ -25,12 +25,14 @@ typedef enum {
     EV_LINE,
     EV_CONNECTED,
     EV_DISCONNECTED,
+    EV_MUSIC,
 } ev_kind_t;
 
 typedef struct {
     ev_kind_t kind;
     char *line;                         /* EV_LINE: heap copy, freed by the task */
     size_t len;
+    music_cmd_t cmd;                    /* EV_MUSIC */
 } ev_t;
 
 static QueueHandle_t s_queue;
@@ -48,6 +50,24 @@ static void send_json(const char *json)
     if (ble_link_send(line, n) != ESP_OK) {
         ESP_LOGW(TAG, "wysyłka nieudana: %s", json);
     }
+}
+
+/* Music buttons -> phone; PLAY_PAUSE becomes play/pause from the known state */
+static void send_music(music_cmd_t cmd)
+{
+    static const char *const NAMES[] = {
+        [MUSIC_CMD_PREV] = "previous", [MUSIC_CMD_PLAY_PAUSE] = "playpause", [MUSIC_CMD_NEXT] = "next",
+        [MUSIC_CMD_VOL_DOWN] = "volumedown", [MUSIC_CMD_VOL_UP] = "volumeup",
+    };
+    const char *n = NAMES[cmd];
+    if (cmd == MUSIC_CMD_PLAY_PAUSE) {
+        music_state_t st;
+        music_remote_get(&st);
+        n = st.playing ? "pause" : "play";
+    }
+    char json[48];
+    snprintf(json, sizeof(json), "{\"t\":\"music\",\"n\":\"%s\"}", n);
+    send_json(json);
 }
 
 /* ---------- phone -> watch ---------- */
@@ -106,8 +126,8 @@ static void on_call(const gb_msg_t *m)
 
 static void on_musicinfo(const gb_msg_t *m)
 {
-    music_remote_set_track("", gb_get_str(m, "track", ""), gb_get_str(m, "artist", ""),
-                           (uint32_t)gb_get_int(m, "dur", 0));
+    const long dur = gb_get_int(m, "dur", 0);          /* -1 = unknown (e.g. YouTube) */
+    music_remote_set_track("", gb_get_str(m, "track", ""), gb_get_str(m, "artist", ""), dur > 0 ? (uint32_t)dur : 0);
 }
 
 static void on_musicstate(const gb_msg_t *m)
@@ -140,6 +160,8 @@ static void handle_line(const char *line, size_t len)
             on_musicinfo(s_msg);
         } else if (strcmp(t, "musicstate") == 0) {
             on_musicstate(s_msg);
+        } else if (strcmp(t, "audio") == 0) {
+            music_remote_set_volume((uint8_t)gb_get_int(s_msg, "v", 50));
         } else {
             ESP_LOGI(TAG, "pominięte: %s", t);
         }
@@ -171,6 +193,9 @@ static void gb_task(void *arg)
             s_connected = false;
             music_remote_set_connected(false);
             break;
+        case EV_MUSIC:
+            send_music(ev.cmd);
+            break;
         }
     }
 }
@@ -193,6 +218,13 @@ static void post_line(const char *line, size_t len)
 static void on_conn(bool connected)
 {
     const ev_t ev = {.kind = connected ? EV_CONNECTED : EV_DISCONNECTED};
+    xQueueSend(s_queue, &ev, 0);
+}
+
+/* music_remote backend (LVGL task): queue it, BLE sending may wait for buffers */
+static void music_backend(music_cmd_t cmd)
+{
+    const ev_t ev = {.kind = EV_MUSIC, .cmd = cmd};
     xQueueSend(s_queue, &ev, 0);
 }
 
@@ -221,6 +253,7 @@ void gadgetbridge_init(void)
     s_msg = heap_caps_malloc(sizeof(gb_msg_t), MALLOC_CAP_SPIRAM);
     xTaskCreate(gb_task, "gb", 4096, NULL, 4, NULL);
     ble_link_subscribe(on_conn);
+    music_remote_set_backend(music_backend);
     if (ble_link_init(DEVICE_NAME, post_line) != ESP_OK) {
         ESP_LOGE(TAG, "BLE nie wystartował");
     }

@@ -13,7 +13,7 @@
 /* Called in the NimBLE host task with one line (without '\n', NUL-terminated); copy it, don't block. */
 typedef void (*ble_link_line_cb_t)(const char *line, size_t len);
 
-/* Called in the NimBLE host task on connect / disconnect. */
+/* Called in the NimBLE host task when the phone subscribes to TX (ready) / disconnects. */
 typedef void (*ble_link_conn_cb_t)(bool connected);
 
 /* Call after settings_init() (NVS). name = advertised name. */
