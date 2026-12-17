@@ -20,6 +20,8 @@ static lv_obj_t *s_tileview;
 static lv_obj_t *s_panel;
 static lv_obj_t *s_panel_content;
 static bool s_panel_open;
+static launcher_panel_build_t s_panel_builder;
+static launcher_panel_open_t s_panel_on_open;
 
 void launcher_register(const app_t *app)
 {
@@ -127,6 +129,9 @@ static void panel_set_open(bool open)
         return;
     }
     s_panel_open = open;
+    if (s_panel_on_open) {
+        s_panel_on_open(open);
+    }
     lv_anim_t a;
     lv_anim_init(&a);
     lv_anim_set_var(&a, s_panel);
@@ -145,6 +150,11 @@ static void gesture_cb(lv_event_t *e)
     } else if (dir == LV_DIR_TOP && s_panel_open) {
         panel_set_open(false);
     }
+}
+
+static void hint_cb(lv_event_t *e)
+{
+    panel_set_open(false);
 }
 
 static void create_panel(void)
@@ -173,15 +183,26 @@ static void create_panel(void)
 
     s_panel_content = lv_obj_create(s_panel);
     lv_obj_remove_style_all(s_panel_content);
-    lv_obj_set_size(s_panel_content, 340, 300);
+    lv_obj_set_size(s_panel_content, 340, 290);
     lv_obj_align(s_panel_content, LV_ALIGN_TOP_MID, 0, 100);
     lv_obj_set_gesture_bubble(s_panel_content, true);
+    /* no elastic overscroll: at the end of the list a swipe up becomes the close gesture */
+    lv_obj_set_scroll_elastic(s_panel_content, false);
+    lv_obj_set_scroll_dir(s_panel_content, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(s_panel_content, LV_SCROLLBAR_MODE_OFF);
 
-    lv_obj_t *empty = ui_theme_label(s_panel_content, &font_hud_18, ui_pal.secondary, "BRAK POWIADOMIEŃ");
-    lv_obj_center(empty);
+    if (s_panel_builder) {
+        s_panel_builder(s_panel_content);
+    } else {
+        lv_obj_t *empty = ui_theme_label(s_panel_content, &font_hud_18, ui_pal.secondary, "BRAK POWIADOMIEŃ");
+        lv_obj_center(empty);
+    }
 
-    lv_obj_t *hint = ui_theme_label(s_panel, &font_hud_18, ui_pal.main, LV_SYMBOL_UP);
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -30);
+    lv_obj_t *hint = ui_theme_label(s_panel, &font_hud_24, ui_pal.main, LV_SYMBOL_UP);
+    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -24);
+    lv_obj_set_ext_click_area(hint, 24);
+    lv_obj_set_clickable(hint, true);
+    lv_obj_add_event_cb(hint, hint_cb, LV_EVENT_SHORT_CLICKED, NULL);
 }
 
 void launcher_start(void)
@@ -250,4 +271,24 @@ const app_t *launcher_current(void)
 lv_obj_t *launcher_notif_content(void)
 {
     return s_panel_content;
+}
+
+void launcher_set_panel_builder(launcher_panel_build_t build, launcher_panel_open_t on_open)
+{
+    s_panel_builder = build;
+    s_panel_on_open = on_open;
+}
+
+void launcher_open_panel(void)
+{
+    lvgl_port_lock(0);
+    if (s_panel) {
+        panel_set_open(true);
+    }
+    lvgl_port_unlock();
+}
+
+bool launcher_panel_is_open(void)
+{
+    return s_panel_open;
 }

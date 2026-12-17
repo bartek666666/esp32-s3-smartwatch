@@ -13,6 +13,8 @@
 #include "face_digital.h"
 #include "info.h"
 #include "settings_app.h"
+#include "notifications.h"
+#include "notif_ui.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_lvgl_port.h"
@@ -235,6 +237,7 @@ static int cmd_bat(int argc, char **argv)
 void app_main(void)
 {
     settings_init();
+    notif_init();
     s_applied = *settings_get();
     ESP_ERROR_CHECK(board_i2c_init());
     time_service_init(board_i2c_bus());          /* failure is logged; UI shows --:-- */
@@ -248,6 +251,7 @@ void app_main(void)
     launcher_register(&info_app);
     launcher_register(&settings_app);
     quick_menu_set_items(s_menu);
+    notif_ui_init();
     launcher_start();
     settings_subscribe(on_settings);
     ESP_ERROR_CHECK(board_button_init(on_button));

@@ -1,0 +1,5 @@
+idf_component_register(
+  SRCS "notif_ui.c"
+  INCLUDE_DIRS "."
+  REQUIRES lvgl__lvgl
+  PRIV_REQUIRES app_core ui_theme notifications espressif__esp_lvgl_port)

@@ -22,5 +22,16 @@ void launcher_rebuild_all(void);
 /* Animated scroll to carousel page idx. Thread-safe. */
 void launcher_scroll_to(int idx);
 
-/* Content area of the notification panel (filled by the notifications module in stage 3c). */
+/* Content area of the notification panel (scrollable vertically). */
 lv_obj_t *launcher_notif_content(void);
+
+/* The panel is recreated on every launcher_rebuild_all(), so its content comes from a builder
+ * (called with the empty content area); on_open(true/false) when the panel opens/closes.
+ * Call before launcher_start(). */
+typedef void (*launcher_panel_build_t)(lv_obj_t *content);
+typedef void (*launcher_panel_open_t)(bool open);
+void launcher_set_panel_builder(launcher_panel_build_t build, launcher_panel_open_t on_open);
+
+/* Thread-safe. */
+void launcher_open_panel(void);
+bool launcher_panel_is_open(void);
