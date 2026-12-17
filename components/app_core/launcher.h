@@ -22,6 +22,9 @@ void launcher_rebuild_all(void);
 /* Animated scroll to carousel page idx. Thread-safe. */
 void launcher_scroll_to(int idx);
 
+/* Animated scroll to the page of a registered app. Thread-safe. */
+void launcher_show(const app_t *app);
+
 /* Content area of the notification panel (scrollable vertically). */
 lv_obj_t *launcher_notif_content(void);
 

@@ -263,6 +263,17 @@ void launcher_scroll_to(int idx)
     lvgl_port_unlock();
 }
 
+void launcher_show(const app_t *app)
+{
+    for (int i = 0; i < s_app_cnt; i++) {
+        if (s_apps[i] == app) {
+            launcher_scroll_to(i);
+            return;
+        }
+    }
+    ESP_LOGW(TAG, "Aplikacja %s nie jest w karuzeli", app->name);
+}
+
 const app_t *launcher_current(void)
 {
     return s_current >= 0 ? s_apps[s_current] : NULL;

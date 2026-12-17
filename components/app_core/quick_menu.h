@@ -9,14 +9,16 @@
  */
 #define QUICK_MENU_SEGMENTS 6
 
-typedef struct {
-    const char *label;
+typedef struct quick_menu_item quick_menu_item_t;
+struct quick_menu_item {
+    const char *label;              /* NULL = empty, dimmed segment (reserved slot) */
     void (*action)(void);
     bool (*is_on)(void);            /* toggle: lit state, menu stays open; NULL = shortcut, menu closes */
     const char *(*value)(void);     /* optional second line (e.g. "75%"), NULL = none */
-} quick_menu_item_t;
+    const quick_menu_item_t *submenu;   /* folder: QUICK_MENU_SEGMENTS items, the centre goes back */
+};
 
-/* Items are not copied - pass a static table of QUICK_MENU_SEGMENTS entries. */
+/* Items are not copied - pass static tables of QUICK_MENU_SEGMENTS entries (also for submenus). */
 void quick_menu_set_items(const quick_menu_item_t *items);
 
 /* Open / close; LVGL context (event handlers) or under lvgl_port_lock. */

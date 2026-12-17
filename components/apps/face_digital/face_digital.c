@@ -9,6 +9,7 @@
 #include "face_digital.h"
 #include "ui_theme.h"
 #include "quick_menu.h"
+#include "notif_ui.h"
 #include "sun_calc.h"
 #include "time_service.h"
 #include "settings_store.h"
@@ -31,6 +32,7 @@ static lv_obj_t *s_hhmm, *s_sec, *s_week, *s_date, *s_sun_label, *s_bat_label, *
 static lv_obj_t *s_tick[60];
 static lv_point_precise_t s_tick_pts[60][2];
 static lv_timer_t *s_timer;
+static lv_obj_t *s_badge;
 static int s_lit = -1;          /* last lit second, -1 = none */
 static int s_sun_yday = -1;
 static uint32_t s_ticks;
@@ -151,6 +153,7 @@ static void update_battery(void)
 
 static void tick_cb(lv_timer_t *t)
 {
+    notif_ui_badge_update(s_badge);
     if (s_ticks++ % BAT_PERIOD == 0) {
         update_battery();
     }
@@ -244,6 +247,8 @@ static void face_create(lv_obj_t *root)
     lv_obj_align_to(s_warn, frame, LV_ALIGN_OUT_RIGHT_MID, 10, 0);
     lv_obj_set_hidden(s_warn, true);
 
+    s_badge = notif_ui_badge_create(root);
+    lv_obj_align(s_badge, LV_ALIGN_TOP_MID, 0, 366);
     s_timer = lv_timer_create(tick_cb, 1000, NULL);
     lv_timer_pause(s_timer);
 }

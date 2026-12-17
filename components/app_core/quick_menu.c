@@ -17,8 +17,13 @@
 #define CENTER_R        70
 #define AUTO_CLOSE_MS   10000
 #define ANIM_MS         200
+#define MAX_DEPTH       3
 
-static const quick_menu_item_t *s_items;
+static const quick_menu_item_t *s_root;
+static const quick_menu_item_t *s_items;    /* current level */
+static const quick_menu_item_t *s_stack[MAX_DEPTH];     /* parents of the current level */
+static const char *s_names[MAX_DEPTH + 1];
+static int s_depth;
 static lv_obj_t *s_overlay;
 static lv_obj_t *s_arc[QUICK_MENU_SEGMENTS];
 static lv_obj_t *s_label[QUICK_MENU_SEGMENTS];
@@ -27,7 +32,7 @@ static lv_timer_t *s_close_timer;
 
 void quick_menu_set_items(const quick_menu_item_t *items)
 {
-    s_items = items;
+    s_root = items;
 }
 
 /* Colors from ui_pal every time - a toggle (night mode) may have just changed the palette */
@@ -36,13 +41,23 @@ static void refresh(void)
     lv_obj_set_style_bg_color(s_overlay, ui_pal.bg_bottom, 0);
     lv_obj_set_style_bg_color(s_center, ui_pal.ink, 0);
     lv_obj_set_style_border_color(s_center, ui_pal.main, 0);
-    lv_obj_set_style_text_color(lv_obj_get_child(s_center, 0), ui_pal.main, 0);
+    lv_obj_t *center_label = lv_obj_get_child(s_center, 0);
+    lv_obj_set_style_text_color(center_label, ui_pal.main, 0);
+    lv_label_set_text_fmt(center_label, "// %s\n%s", s_names[s_depth], s_depth ? LV_SYMBOL_LEFT : LV_SYMBOL_CLOSE);
 
     for (int i = 0; i < QUICK_MENU_SEGMENTS; i++) {
         const quick_menu_item_t *it = &s_items[i];
         lv_color_t arc, text;
         lv_opa_t opa;
-        if (!it->is_on) {
+        if (!it->label) {
+            arc = ui_pal.secondary;
+            opa = 20;
+            text = ui_pal.secondary;
+        } else if (it->submenu) {
+            arc = ui_pal.main;
+            opa = 120;
+            text = ui_pal.main;
+        } else if (!it->is_on) {
             arc = ui_pal.secondary;
             opa = 70;
             text = ui_pal.secondary;
@@ -58,7 +73,11 @@ static void refresh(void)
         lv_obj_set_style_arc_color(s_arc[i], arc, LV_PART_MAIN);
         lv_obj_set_style_arc_opa(s_arc[i], opa, LV_PART_MAIN);
         lv_obj_set_style_text_color(s_label[i], text, 0);
-        if (it->value) {
+        if (!it->label) {
+            lv_label_set_text(s_label[i], "");
+        } else if (it->submenu) {
+            lv_label_set_text_fmt(s_label[i], "%s\n" LV_SYMBOL_RIGHT, it->label);
+        } else if (it->value) {
             lv_label_set_text_fmt(s_label[i], "%s\n%s", it->label, it->value());
         } else {
             lv_label_set_text(s_label[i], it->label);
@@ -92,18 +111,35 @@ static void click_cb(lv_event_t *e)
     lv_point_t p;
     lv_indev_get_point(lv_indev_active(), &p);
     const int idx = hit_test(p);
+    lv_timer_reset(s_close_timer);
     if (idx < 0) {
-        quick_menu_close();
+        if (s_depth > 0) {
+            s_items = s_stack[--s_depth];       /* centre = back one level */
+            refresh();
+        } else {
+            quick_menu_close();
+        }
         return;
     }
     const quick_menu_item_t *it = &s_items[idx];
+    if (!it->label) {
+        return;
+    }
+    if (it->submenu) {
+        if (s_depth < MAX_DEPTH) {
+            s_stack[s_depth++] = s_items;
+            s_names[s_depth] = it->label;
+            s_items = it->submenu;
+            refresh();
+        }
+        return;
+    }
     if (!it->is_on) {
         quick_menu_close();         /* shortcut: close first so the action can open something on top */
         it->action();
         return;
     }
     it->action();
-    lv_timer_reset(s_close_timer);
     if (s_overlay) {
         refresh();
     }
@@ -132,9 +168,12 @@ static lv_obj_t *segment(int i)
 
 void quick_menu_open(void)
 {
-    if (s_overlay || !s_items) {
+    if (s_overlay || !s_root) {
         return;
     }
+    s_items = s_root;
+    s_depth = 0;
+    s_names[0] = "MENU";
     s_overlay = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s_overlay);
     lv_obj_set_size(s_overlay, UI_SCREEN_SIZE, UI_SCREEN_SIZE);
@@ -159,7 +198,7 @@ void quick_menu_open(void)
     lv_obj_set_style_bg_opa(s_center, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(s_center, 2, 0);
     lv_obj_set_clickable(s_center, false);
-    lv_obj_t *x = ui_theme_label(s_center, &font_hud_24, ui_pal.main, "// MENU\n" LV_SYMBOL_CLOSE);
+    lv_obj_t *x = ui_theme_label(s_center, &font_hud_18, ui_pal.main, "");
     lv_obj_set_style_text_align(x, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_center(x);
 

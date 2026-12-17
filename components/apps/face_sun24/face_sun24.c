@@ -8,6 +8,7 @@
 #include "face_sun24.h"
 #include "ui_theme.h"
 #include "quick_menu.h"
+#include "notif_ui.h"
 #include "sun_calc.h"
 #include "time_service.h"
 #include "settings_store.h"
@@ -28,6 +29,7 @@ static lv_obj_t *s_bg;
 static lv_obj_t *s_hour, *s_min, *s_sec;
 static lv_obj_t *s_time_label, *s_date_label, *s_sun_label;
 static lv_timer_t *s_timer;
+static lv_obj_t *s_badge;
 static sun_times_t s_sun;
 static int s_sun_yday = -1;
 
@@ -177,6 +179,7 @@ static void update_sun(const struct tm *local, time_t now)
 
 static void tick_cb(lv_timer_t *t)
 {
+    notif_ui_badge_update(s_badge);
     const time_t now = time(NULL);
     struct tm local;
     localtime_r(&now, &local);
@@ -244,6 +247,8 @@ static void face_create(lv_obj_t *root)
     lv_obj_set_pos(hub, UI_CENTER - 6, UI_CENTER - 6);
     lv_obj_set_clickable(hub, false);
 
+    s_badge = notif_ui_badge_create(root);
+    lv_obj_align(s_badge, LV_ALIGN_CENTER, 0, -104);
     s_timer = lv_timer_create(tick_cb, 1000, NULL);
     lv_timer_pause(s_timer);
 }

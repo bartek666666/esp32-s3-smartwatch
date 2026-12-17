@@ -59,9 +59,6 @@ static void on_settings(const settings_t *s)
 
 /* ---- quick menu (tap on the face): top half shortcuts, bottom half toggles ---- */
 
-#define PAGE_INFO       1
-#define PAGE_SETTINGS   2
-
 static lv_obj_t *s_flashlight;
 
 static void flashlight_off(void)
@@ -92,12 +89,12 @@ static void act_flashlight(void)
 
 static void act_info(void)
 {
-    launcher_scroll_to(PAGE_INFO);
+    launcher_show(&info_app);
 }
 
 static void act_settings(void)
 {
-    launcher_scroll_to(PAGE_SETTINGS);
+    launcher_show(&settings_app);
 }
 
 static void toggle_face(settings_t *s, void *ctx)
@@ -155,14 +152,24 @@ static const char *val_brightness(void)
     return buf;
 }
 
-/* clockwise from 9 o'clock: INFO, TARCZA (top), USTAWIENIA | JASNOŚĆ, LATARKA (bottom), NOC */
+/* APLIKACJE folder; empty slots are reserved for MUZYKA (3c), WiFi/BLE scanners and SD files (stage 4+) */
+static const quick_menu_item_t s_menu_apps[QUICK_MENU_SEGMENTS] = {
+    {.label = NULL},
+    {.label = "INFO", .action = act_info},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+};
+
+/* clockwise from 9 o'clock: APLIKACJE, TARCZA (top), USTAWIENIA | JASNOŚĆ, LATARKA (bottom), NOC */
 static const quick_menu_item_t s_menu[QUICK_MENU_SEGMENTS] = {
-    {"INFO", act_info, NULL, NULL},
-    {"TARCZA", act_face, NULL, val_face},
-    {"USTAWIENIA", act_settings, NULL, NULL},
-    {"JASNOŚĆ", act_brightness, is_bright, val_brightness},
-    {"LATARKA", act_flashlight, NULL, NULL},
-    {"NOC", act_night, is_night, NULL},
+    {.label = "APLIKACJE", .submenu = s_menu_apps},
+    {.label = "TARCZA", .action = act_face, .value = val_face},
+    {.label = "USTAWIENIA", .action = act_settings},
+    {.label = "JASNOŚĆ", .action = act_brightness, .is_on = is_bright, .value = val_brightness},
+    {.label = "LATARKA", .action = act_flashlight},
+    {.label = "NOC", .action = act_night, .is_on = is_night},
 };
 
 /* BOOT: flashlight off, otherwise menu / panel / home (launcher_home) */
