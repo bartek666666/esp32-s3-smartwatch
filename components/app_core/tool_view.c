@@ -4,10 +4,69 @@
 #define LIST_W      340
 #define LIST_H      290
 #define LIST_Y      12          /* offset of the list centre from the screen centre */
+#define TOAST_MS    3000
 
 static lv_obj_t *s_root;
 static lv_obj_t *s_status;
 static tool_view_close_cb_t s_on_close;
+static lv_obj_t *s_toast;
+static lv_timer_t *s_toast_timer;
+
+static void toast_hide(void)
+{
+    if (s_toast_timer) {
+        lv_timer_delete(s_toast_timer);
+        s_toast_timer = NULL;
+    }
+    if (s_toast) {
+        lv_obj_delete(s_toast);
+        s_toast = NULL;
+    }
+}
+
+static void toast_timer_cb(lv_timer_t *t)
+{
+    s_toast_timer = NULL;           /* one-shot: LVGL deletes it after this call */
+    toast_hide();
+}
+
+static void toast_click_cb(lv_event_t *e)
+{
+    toast_hide();
+}
+
+void tool_view_toast(const char *text, tool_toast_t kind)
+{
+    if (!s_root) {
+        return;
+    }
+    toast_hide();
+    const lv_color_t color = kind == TOOL_TOAST_ERR ? ui_pal.main : ui_pal.secondary;
+    s_toast = lv_obj_create(s_root);
+    lv_obj_remove_style_all(s_toast);
+    lv_obj_set_size(s_toast, 300, LV_SIZE_CONTENT);
+    lv_obj_center(s_toast);
+    lv_obj_set_style_pad_all(s_toast, 16, 0);
+    lv_obj_set_style_bg_color(s_toast, ui_pal.bg_bottom, 0);
+    lv_obj_set_style_bg_opa(s_toast, 240, 0);
+    lv_obj_set_style_border_width(s_toast, 3, 0);
+    lv_obj_set_style_border_color(s_toast, color, 0);
+    lv_obj_set_style_radius(s_toast, 8, 0);
+    lv_obj_set_scrollable(s_toast, false);
+    lv_obj_add_event_cb(s_toast, toast_click_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *l = ui_theme_label(s_toast, &font_hud_24, color, "");
+    lv_label_set_text_fmt(l, "%s %s", kind == TOOL_TOAST_OK ? LV_SYMBOL_OK : kind == TOOL_TOAST_ERR ? LV_SYMBOL_CLOSE
+                          : LV_SYMBOL_REFRESH, text);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(l, lv_pct(100));
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+
+    if (kind != TOOL_TOAST_BUSY) {
+        s_toast_timer = lv_timer_create(toast_timer_cb, TOAST_MS, NULL);
+        lv_timer_set_repeat_count(s_toast_timer, 1);
+    }
+}
 
 static void gesture_cb(lv_event_t *e)
 {
@@ -71,6 +130,7 @@ bool tool_view_close(void)
     if (!s_root) {
         return false;
     }
+    toast_hide();
     lv_obj_delete(s_root);
     s_root = NULL;
     s_status = NULL;

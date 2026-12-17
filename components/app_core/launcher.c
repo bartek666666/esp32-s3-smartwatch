@@ -5,6 +5,7 @@
 #include "launcher.h"
 #include "quick_menu.h"
 #include "tool_view.h"
+#include "ring_kb.h"
 #include "ui_theme.h"
 #include "esp_lvgl_port.h"
 #include "esp_log.h"
@@ -247,6 +248,8 @@ void launcher_home(void)
     lvgl_port_lock(0);
     if (quick_menu_close()) {
         /* BOOT closes the menu first */
+    } else if (ring_kb_close()) {
+        /* then the keyboard (cancel) */
     } else if (tool_view_close()) {
         /* then an open tool (scanner) */
     } else if (s_panel_open) {
