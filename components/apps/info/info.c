@@ -7,6 +7,7 @@
 #include "time_service.h"
 #include "qmi8658.h"
 #include "gadgetbridge.h"
+#include "wifi_link.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
@@ -35,7 +36,13 @@ static void update(lv_timer_t *t)
     localtime_r(&now, &local);
     char zone[8];
     strftime(zone, sizeof(zone), "%Z", &local);
-    lv_label_set_text_fmt(s_val[ROW_TIME], "%s  %s", time_service_is_valid() ? "OK" : "NIEWAŻNY", zone);
+    const int64_t ntp = wifi_link_last_ntp();
+    if (ntp) {
+        lv_label_set_text_fmt(s_val[ROW_TIME], "%s  %s  NTP %lld MIN", time_service_is_valid() ? "OK" : "NIEWAŻNY", zone,
+                              (long long)((now - ntp) / 60));
+    } else {
+        lv_label_set_text_fmt(s_val[ROW_TIME], "%s  %s", time_service_is_valid() ? "OK" : "NIEWAŻNY", zone);
+    }
 
     const int32_t diff = time_service_last_resync_diff();
     if (diff == INT32_MIN) {
