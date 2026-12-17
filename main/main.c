@@ -15,6 +15,8 @@
 #include "settings_app.h"
 #include "notifications.h"
 #include "notif_ui.h"
+#include "music_remote.h"
+#include "music_app.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_lvgl_port.h"
@@ -87,6 +89,11 @@ static void act_flashlight(void)
     board_display_set_brightness(255);
 }
 
+static void act_music(void)
+{
+    launcher_show(&music_app);
+}
+
 static void act_info(void)
 {
     launcher_show(&info_app);
@@ -152,9 +159,9 @@ static const char *val_brightness(void)
     return buf;
 }
 
-/* APLIKACJE folder; empty slots are reserved for MUZYKA (3c), WiFi/BLE scanners and SD files (stage 4+) */
+/* APLIKACJE folder; empty slots are reserved for WiFi/BLE scanners and SD files (stage 4+) */
 static const quick_menu_item_t s_menu_apps[QUICK_MENU_SEGMENTS] = {
-    {.label = NULL},
+    {.label = "MUZYKA", .action = act_music},
     {.label = "INFO", .action = act_info},
     {.label = NULL},
     {.label = NULL},
@@ -245,6 +252,7 @@ void app_main(void)
 {
     settings_init();
     notif_init();
+    music_remote_init();
     s_applied = *settings_get();
     ESP_ERROR_CHECK(board_i2c_init());
     time_service_init(board_i2c_bus());          /* failure is logged; UI shows --:-- */
@@ -255,6 +263,7 @@ void app_main(void)
 
     apply_palette(&s_applied);
     launcher_register(face_app(s_applied.face));     /* home */
+    launcher_register(&music_app);
     launcher_register(&info_app);
     launcher_register(&settings_app);
     quick_menu_set_items(s_menu);
