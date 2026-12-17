@@ -53,7 +53,7 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - Stuknięcie w tarczę: sprawdzić `lv_indev_get_gesture_dir() == LV_DIR_NONE` — swipe pionowy nie jest scrollem karuzeli i LVGL zgłasza go jako kliknięcie
 - Fonty HUD mają fallback Montserrat (symbole LVGL); nowe rozmiary generować przez `tools/gen_fonts.sh` z `--lv-fallback`
 - Paleta: widgety biorą kolory z `ui_pal` w `on_create`; po zmianie palety przebudowa (`launcher_rebuild_all`), nie przemalowywanie
-- Pamięć LVGL: `LV_USE_CLIB_MALLOC` (malloc systemowy, PSRAM). NIE wracać do wbudowanej puli TLSF — to wywaliło migrację w 03.2026
+- Pamięć LVGL: `LV_USE_CUSTOM_MALLOC` → `board_lv_mem.c` (`heap_caps_malloc` w PSRAM, fallback na internal). Zwykły malloc dawał obiekty <16 KB do RAM wewn. (154 → 203 KB wolnego po zmianie, FPS bez zmian). NIE wracać do wbudowanej puli TLSF — to wywaliło migrację w 03.2026
 
 ## Aktualny stan
 - [x] Etap 1: szkielet, LVGL 9 na sprzęcie — test na zegarku OK 2026-12-16 (orientacja, kolory, alfa+obrót, łuk, dotyk; ~50 FPS)
@@ -64,7 +64,7 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - [x] Etap 3a: motyw HUD, karuzela + panel powiadomień, tarcza 24h ze słońcem, IMU w tle — OK 2026-12-16
 - [x] Etap 3b: ustawienia (NVS), Info, Ustawienia, tarcza B, okrągłe menu — OK 2026-12-17 (`47326eb`)
 - Brak akumulatora w zegarku → ADC pokazuje napięcie USB (~4,6 V), UI: „ZASILANIE USB”
-- [ ] Przed etapem 4: alokacje LVGL do PSRAM (internal ~154 KB)
+- [x] Alokacje LVGL w PSRAM (2026-12-17): internal ~203 KB
 - [ ] Etap 3c: lista powiadomień, pilot muzyki
 - [ ] FT3168: ~4-sekundowe okresy braku odpowiedzi (2× w 11 min)
 - [ ] Etap 4: BLE (NimBLE: CTS, powiadomienia, pilot muzyki) + WiFi z koegzystencją
