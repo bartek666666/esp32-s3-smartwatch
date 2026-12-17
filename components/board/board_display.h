@@ -8,3 +8,6 @@
 esp_err_t board_display_init(void);
 lv_display_t *board_display_get(void);
 void board_display_set_brightness(uint8_t level);
+
+/* Panel output on/off (0x29/0x28) - the AMOLED draws nothing and saves power while off. */
+void board_display_set_on(bool on);

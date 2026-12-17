@@ -40,6 +40,7 @@ static const sh8601_lcd_init_cmd_t co5300_init_cmds[] = {
 };
 
 static esp_lcd_panel_io_handle_t s_io;
+static esp_lcd_panel_handle_t s_panel;
 static lv_display_t *s_disp;
 
 /* SH8601/CO5300 accept only even start and odd end coordinates */
@@ -95,6 +96,7 @@ static esp_err_t lcd_init(esp_lcd_panel_handle_t *out_panel)
     }
     ESP_RETURN_ON_ERROR(esp_lcd_panel_disp_on_off(panel, true), TAG, "disp on");
 
+    s_panel = panel;
     *out_panel = panel;
     return ESP_OK;
 }
@@ -148,4 +150,9 @@ void board_display_set_brightness(uint8_t level)
     /* QSPI write: opcode 0x02, cmd 0x51 (write display brightness) */
     const int cmd = (0x02 << 24) | (0x51 << 8);
     esp_lcd_panel_io_tx_param(s_io, cmd, &level, 1);
+}
+
+void board_display_set_on(bool on)
+{
+    esp_lcd_panel_disp_on_off(s_panel, on);
 }

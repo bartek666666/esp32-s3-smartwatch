@@ -17,6 +17,8 @@ typedef struct {
     float lon;
     uint32_t color_main;        /* 0xRRGGBB */
     uint32_t color_secondary;
+    /* v2 - append only: older blobs are shorter and keep the defaults of new fields */
+    uint8_t screen_timeout;     /* seconds without touch before the screen goes dark, 0 = never */
 } settings_t;
 
 #define SETTINGS_FACE_SUN24     0

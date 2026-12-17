@@ -17,14 +17,13 @@
 #include "notif_ui.h"
 #include "music_remote.h"
 #include "music_app.h"
+#include "screen_power.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_lvgl_port.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#define NIGHT_BRIGHTNESS    20
 
 static settings_t s_applied;
 
@@ -46,7 +45,7 @@ static void apply_palette(const settings_t *s)
 static void on_settings(const settings_t *s)
 {
     if (s->brightness != s_applied.brightness || s->night != s_applied.night) {
-        board_display_set_brightness(s->night ? NIGHT_BRIGHTNESS : s->brightness);
+        screen_power_apply();
     }
     if (s->night != s_applied.night || s->color_main != s_applied.color_main ||
         s->color_secondary != s_applied.color_secondary || s->lat != s_applied.lat || s->lon != s_applied.lon) {
@@ -67,8 +66,7 @@ static void flashlight_off(void)
 {
     lv_obj_delete(s_flashlight);
     s_flashlight = NULL;
-    const settings_t *s = settings_get();
-    board_display_set_brightness(s->night ? NIGHT_BRIGHTNESS : s->brightness);
+    screen_power_set_flashlight(false);
 }
 
 static void flashlight_tap_cb(lv_event_t *e)
@@ -86,7 +84,7 @@ static void act_flashlight(void)
     lv_obj_set_scrollable(s_flashlight, false);
     lv_obj_set_gesture_bubble(s_flashlight, false);
     lv_obj_add_event_cb(s_flashlight, flashlight_tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
-    board_display_set_brightness(255);
+    screen_power_set_flashlight(true);
 }
 
 static void act_music(void)
@@ -179,9 +177,20 @@ static const quick_menu_item_t s_menu[QUICK_MENU_SEGMENTS] = {
     {.label = "NOC", .action = act_night, .is_on = is_night},
 };
 
-/* BOOT: flashlight off, otherwise menu / panel / home (launcher_home) */
+/* New notification wakes the screen (the banner comes from notif_ui) */
+static void on_notif(notif_event_t ev, uint32_t id)
+{
+    if (ev == NOTIF_EV_ADDED) {
+        screen_power_wake();
+    }
+}
+
+/* BOOT: wake only if dark; else flashlight off, otherwise menu / panel / home (launcher_home) */
 static void on_button(void)
 {
+    if (screen_power_wake()) {
+        return;
+    }
     lvgl_port_lock(0);
     const bool light = s_flashlight != NULL;
     if (light) {
@@ -215,6 +224,8 @@ static void cfg_apply(settings_t *s, void *ctx)
         s->brightness = atoi(c->val1);
     } else if (strcmp(c->key, "night") == 0) {
         s->night = atoi(c->val1) != 0;
+    } else if (strcmp(c->key, "timeout") == 0) {
+        s->screen_timeout = atoi(c->val1);
     } else if (strcmp(c->key, "face") == 0) {
         s->face = atoi(c->val1);
     } else if (strcmp(c->key, "color") == 0 && c->val2) {
@@ -226,7 +237,7 @@ static void cfg_apply(settings_t *s, void *ctx)
     }
 }
 
-/* cfg | cfg bright N | cfg night 0|1 | cfg face N | cfg color RRGGBB RRGGBB | cfg loc LAT LON */
+/* cfg | cfg bright N | cfg night 0|1 | cfg timeout S | cfg face N | cfg color RRGGBB RRGGBB | cfg loc LAT LON */
 static int cmd_cfg(int argc, char **argv)
 {
     if (argc >= 3) {
@@ -236,8 +247,8 @@ static int cmd_cfg(int argc, char **argv)
         lvgl_port_unlock();
     }
     const settings_t *s = settings_get();
-    printf("face=%u bright=%u night=%u color=%06lX/%06lX loc=%.2f/%.2f\n", s->face, s->brightness, s->night,
-           (unsigned long)s->color_main, (unsigned long)s->color_secondary, s->lat, s->lon);
+    printf("face=%u bright=%u night=%u timeout=%u color=%06lX/%06lX loc=%.2f/%.2f\n", s->face, s->brightness,
+           s->night, s->screen_timeout, (unsigned long)s->color_main, (unsigned long)s->color_secondary, s->lat, s->lon);
     return 0;
 }
 
@@ -259,7 +270,7 @@ void app_main(void)
     qmi8658_init_async(board_i2c_bus());
     board_battery_init();
     ESP_ERROR_CHECK(board_display_init());
-    board_display_set_brightness(s_applied.night ? NIGHT_BRIGHTNESS : s_applied.brightness);
+    screen_power_init();
 
     apply_palette(&s_applied);
     launcher_register(face_app(s_applied.face));     /* home */
@@ -268,13 +279,14 @@ void app_main(void)
     launcher_register(&settings_app);
     quick_menu_set_items(s_menu);
     notif_ui_init();
+    notif_subscribe(on_notif);
     launcher_start();
     settings_subscribe(on_settings);
     ESP_ERROR_CHECK(board_button_init(on_button));
 
     static const esp_console_cmd_t bench = {.command = "bench", .help = "Przewijanie karuzeli (pomiar FPS)", .func = cmd_bench};
     cli_register(&bench);
-    static const esp_console_cmd_t cfg = {.command = "cfg", .help = "Ustawienia: cfg [bright N|night 0/1|face N|color RRGGBB RRGGBB|loc LAT LON]", .func = cmd_cfg};
+    static const esp_console_cmd_t cfg = {.command = "cfg", .help = "Ustawienia: cfg [bright N|night 0/1|timeout S|face N|color RRGGBB RRGGBB|loc LAT LON]", .func = cmd_cfg};
     cli_register(&cfg);
     static const esp_console_cmd_t bat = {.command = "bat", .help = "Napięcie baterii", .func = cmd_bat};
     cli_register(&bat);

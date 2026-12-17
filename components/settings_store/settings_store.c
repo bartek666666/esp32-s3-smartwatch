@@ -1,4 +1,5 @@
 #include "settings_store.h"
+#include <stddef.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -6,7 +7,8 @@
 #include "nvs.h"
 #include "esp_log.h"
 
-#define SETTINGS_VERSION    1
+#define SETTINGS_VERSION    2
+#define SETTINGS_V1_SIZE    offsetof(settings_t, screen_timeout)
 #define NVS_NS              "watch"
 #define NVS_KEY             "cfg"
 #define SAVE_DELAY_MS       2000
@@ -30,6 +32,7 @@ static void set_defaults(settings_t *s)
         .lon = 21.01f,
         .color_main = 0xFF4D4D,
         .color_secondary = 0x5CF2E6,
+        .screen_timeout = 30,
     };
 }
 
@@ -77,12 +80,19 @@ esp_err_t settings_init(void)
     }
 
     set_defaults(&s_cfg);
+    bool migrated = false;
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
-        settings_t loaded;
+        /* pre-filled with defaults: a shorter blob from an older version leaves new fields at default */
+        settings_t loaded = s_cfg;
         size_t len = sizeof(loaded);
-        if (nvs_get_blob(h, NVS_KEY, &loaded, &len) == ESP_OK && len == sizeof(loaded) &&
-            loaded.version == SETTINGS_VERSION) {
+        if (nvs_get_blob(h, NVS_KEY, &loaded, &len) == ESP_OK && len >= SETTINGS_V1_SIZE && len <= sizeof(loaded) &&
+            loaded.version >= 1 && loaded.version <= SETTINGS_VERSION) {
+            if (loaded.version != SETTINGS_VERSION) {
+                ESP_LOGI(TAG, "Migracja ustawień v%u -> v%u", loaded.version, SETTINGS_VERSION);
+                loaded.version = SETTINGS_VERSION;
+                migrated = true;
+            }
             s_cfg = loaded;
             ESP_LOGI(TAG, "Wczytano: tarcza %u, jasność %u, noc %u, %.2f/%.2f", s_cfg.face, s_cfg.brightness,
                      s_cfg.night, s_cfg.lat, s_cfg.lon);
@@ -92,6 +102,9 @@ esp_err_t settings_init(void)
         nvs_close(h);
     }
     xTaskCreate(save_task, "settings_save", 4096, NULL, 1, &s_worker);
+    if (migrated) {
+        xTaskNotifyGive(s_worker);      /* store in the new format, otherwise every boot migrates again */
+    }
     return ESP_OK;
 }
 

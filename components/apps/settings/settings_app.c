@@ -159,9 +159,10 @@ static lv_obj_t *stepper_row(lv_obj_t *list, const char *title, field_t f)
 
 /* ---------- tap-to-cycle rows ---------- */
 
-typedef enum { T_FACE, T_NIGHT, T_COLOR_MAIN, T_COLOR_SEC, T_COLOR_RESET } toggle_t;
+typedef enum { T_FACE, T_NIGHT, T_TIMEOUT, T_COLOR_MAIN, T_COLOR_SEC, T_COLOR_RESET, T_CNT } toggle_t;
 
-static lv_obj_t *s_toggle_vals[5];
+static lv_obj_t *s_toggle_vals[T_CNT];
+static const uint8_t TIMEOUTS[] = {15, 30, 60, 0};
 
 static int preset_index(uint32_t c)
 {
@@ -178,6 +179,11 @@ static void refresh_toggles(void)
     const settings_t *s = settings_get();
     lv_label_set_text(s_toggle_vals[T_FACE], s->face == SETTINGS_FACE_DIGITAL ? "CYFROWA" : "24H SŁOŃCE");
     lv_label_set_text(s_toggle_vals[T_NIGHT], s->night ? "WŁ." : "WYŁ.");
+    if (s->screen_timeout) {
+        lv_label_set_text_fmt(s_toggle_vals[T_TIMEOUT], "%u S", s->screen_timeout);
+    } else {
+        lv_label_set_text(s_toggle_vals[T_TIMEOUT], "NIGDY");
+    }
     lv_label_set_text_fmt(s_toggle_vals[T_COLOR_MAIN], "#%06lX", (unsigned long)s->color_main);
     lv_obj_set_style_text_color(s_toggle_vals[T_COLOR_MAIN], lv_color_hex(s->color_main), 0);
     lv_label_set_text_fmt(s_toggle_vals[T_COLOR_SEC], "#%06lX", (unsigned long)s->color_secondary);
@@ -190,6 +196,15 @@ static void toggle_apply(settings_t *s, void *ctx)
     switch ((toggle_t)(intptr_t)ctx) {
     case T_FACE: s->face = s->face == SETTINGS_FACE_DIGITAL ? SETTINGS_FACE_SUN24 : SETTINGS_FACE_DIGITAL; break;
     case T_NIGHT: s->night = !s->night; break;
+    case T_TIMEOUT: {
+        size_t i = 0;
+        while (i < sizeof(TIMEOUTS) && TIMEOUTS[i] != s->screen_timeout) {
+            i++;
+        }
+        s->screen_timeout = TIMEOUTS[(i + 1) % sizeof(TIMEOUTS)];
+        break;
+    }
+    case T_CNT: break;
     case T_COLOR_MAIN: s->color_main = ui_color_presets[(preset_index(s->color_main) + 1) % 16]; break;
     case T_COLOR_SEC: s->color_secondary = ui_color_presets[(preset_index(s->color_secondary) + 1) % 16]; break;
     case T_COLOR_RESET: s->color_main = UI_DEFAULT_MAIN; s->color_secondary = UI_DEFAULT_SECONDARY; break;
@@ -275,6 +290,7 @@ static void settings_create(lv_obj_t *root)
     toggle_row(list, "TARCZA", T_FACE);
     brightness_row(list);
     toggle_row(list, "TRYB NOCNY", T_NIGHT);
+    toggle_row(list, "WYGASZANIE", T_TIMEOUT);
     s_time_vals[F_HOUR] = stepper_row(list, "GODZINA", F_HOUR);
     s_time_vals[F_MIN] = stepper_row(list, "MINUTA", F_MIN);
     s_time_vals[F_DAY] = stepper_row(list, "DZIEŃ", F_DAY);
