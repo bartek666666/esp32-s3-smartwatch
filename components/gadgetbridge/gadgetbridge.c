@@ -8,6 +8,7 @@
 #include "notifications.h"
 #include "music_remote.h"
 #include "time_service.h"
+#include "board_battery.h"
 #include "cli.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -18,6 +19,8 @@
 #define DEVICE_NAME     "Bangle.js 2012"    /* GB accepts "Bangle\.js.*" (BangleJSCoordinator) */
 #define QUEUE_LEN       16
 #define CALL_EXT_ID     0xFFFFFFF0u         /* ext_id of the "incoming call" notification */
+#define STATUS_PERIOD_MS (10 * 60 * 1000)   /* battery report to the phone */
+#define USB_MV          4350                /* above: no battery, USB voltage (see face_digital) */
 
 static const char *TAG = "gb";
 
@@ -50,6 +53,15 @@ static void send_json(const char *json)
     if (ble_link_send(line, n) != ESP_OK) {
         ESP_LOGW(TAG, "wysyłka nieudana: %s", json);
     }
+}
+
+static void send_status(void)
+{
+    const uint32_t mv = board_battery_mv();
+    char json[80];
+    snprintf(json, sizeof(json), "{\"t\":\"status\",\"bat\":%u,\"volt\":%lu.%02lu,\"chg\":%d}",
+             board_battery_percent(mv), (unsigned long)(mv / 1000), (unsigned long)(mv % 1000 / 10), mv > USB_MV);
+    send_json(json);
 }
 
 /* Music buttons -> phone; PLAY_PAUSE becomes play/pause from the known state */
@@ -178,7 +190,12 @@ static void gb_task(void *arg)
 {
     ev_t ev;
     for (;;) {
-        xQueueReceive(s_queue, &ev, portMAX_DELAY);
+        if (xQueueReceive(s_queue, &ev, pdMS_TO_TICKS(STATUS_PERIOD_MS)) != pdTRUE) {
+            if (s_connected) {
+                send_status();
+            }
+            continue;
+        }
         switch (ev.kind) {
         case EV_LINE:
             handle_line(ev.line, ev.len);
@@ -188,6 +205,7 @@ static void gb_task(void *arg)
             s_connected = true;
             music_remote_set_connected(true);
             send_json("{\"t\":\"ver\",\"fw\":\"0.3\",\"hw\":\"2.012\"}");
+            send_status();
             break;
         case EV_DISCONNECTED:
             s_connected = false;

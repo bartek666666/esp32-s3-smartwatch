@@ -6,6 +6,7 @@
 #include "board_touch.h"
 #include "time_service.h"
 #include "qmi8658.h"
+#include "gadgetbridge.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
@@ -14,8 +15,8 @@
 #define ROW_W       330
 #define BAT_PERIOD  5       /* seconds between battery reads */
 
-enum { ROW_BAT, ROW_TIME, ROW_RTC, ROW_IMU, ROW_MEM, ROW_TOUCH, ROW_UPTIME, ROW_FW, ROW_CNT };
-static const char *const ROW_KEYS[ROW_CNT] = {"BAT", "CZAS", "RTC", "IMU", "PAMIĘĆ", "DOTYK", "UPTIME", "FW"};
+enum { ROW_BAT, ROW_TIME, ROW_RTC, ROW_BLE, ROW_IMU, ROW_MEM, ROW_TOUCH, ROW_UPTIME, ROW_FW, ROW_CNT };
+static const char *const ROW_KEYS[ROW_CNT] = {"BAT", "CZAS", "RTC", "BLE", "IMU", "PAMIĘĆ", "DOTYK", "UPTIME", "FW"};
 
 static lv_obj_t *s_val[ROW_CNT];
 static lv_timer_t *s_timer;
@@ -41,6 +42,15 @@ static void update(lv_timer_t *t)
         lv_label_set_text(s_val[ROW_RTC], "SYNC: jeszcze nie");
     } else {
         lv_label_set_text_fmt(s_val[ROW_RTC], "SYNC: %+ld s", (long)diff);
+    }
+
+    const int64_t gb_sync = gadgetbridge_last_time_sync();
+    if (!gadgetbridge_connected()) {
+        lv_label_set_text(s_val[ROW_BLE], "REKLAMA");
+    } else if (gb_sync) {
+        lv_label_set_text_fmt(s_val[ROW_BLE], "GB, CZAS %lld MIN TEMU", (long long)((now - gb_sync) / 60));
+    } else {
+        lv_label_set_text(s_val[ROW_BLE], "GB POŁĄCZONY");
     }
 
     if (qmi8658_is_ready()) {

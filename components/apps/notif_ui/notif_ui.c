@@ -6,6 +6,7 @@
 #include <time.h>
 #include "notif_ui.h"
 #include "notifications.h"
+#include "ble_link.h"
 #include "launcher.h"
 #include "ui_theme.h"
 #include "esp_lvgl_port.h"
@@ -208,9 +209,12 @@ lv_obj_t *notif_ui_badge_create(lv_obj_t *parent)
 void notif_ui_badge_update(lv_obj_t *badge)
 {
     const int unread = notif_unread();
-    lv_obj_set_hidden(badge, unread == 0);
+    const bool bt = ble_link_is_connected();
+    lv_obj_set_hidden(badge, unread == 0 && !bt);
     if (unread) {
-        lv_label_set_text_fmt(badge, LV_SYMBOL_ENVELOPE " %d", unread);
+        lv_label_set_text_fmt(badge, "%s" LV_SYMBOL_ENVELOPE " %d", bt ? LV_SYMBOL_BLUETOOTH "  " : "", unread);
+    } else if (bt) {
+        lv_label_set_text(badge, LV_SYMBOL_BLUETOOTH);
     }
 }
 

@@ -5,6 +5,6 @@ void notif_ui_init(void);
 
 #include "lvgl.h"
 
-/* Unread counter for watch faces ("✉ N", hidden at 0). Update from the face's 1 s timer. */
+/* Status for watch faces: BLE link + unread counter ("ᛒ  ✉ N"), hidden when neither. Update from the face's 1 s timer. */
 lv_obj_t *notif_ui_badge_create(lv_obj_t *parent);
 void notif_ui_badge_update(lv_obj_t *badge);
