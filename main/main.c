@@ -18,6 +18,7 @@
 #include "music_remote.h"
 #include "music_app.h"
 #include "screen_power.h"
+#include "gadgetbridge.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_lvgl_port.h"
@@ -283,6 +284,7 @@ void app_main(void)
     launcher_start();
     settings_subscribe(on_settings);
     ESP_ERROR_CHECK(board_button_init(on_button));
+    gadgetbridge_init();                        /* BLE: phone via Gadgetbridge */
 
     static const esp_console_cmd_t bench = {.command = "bench", .help = "Przewijanie karuzeli (pomiar FPS)", .func = cmd_bench};
     cli_register(&bench);

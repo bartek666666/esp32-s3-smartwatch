@@ -1,0 +1,277 @@
+#include <string.h>
+#include "ble_link.h"
+#include "esp_log.h"
+#include "esp_heap_caps.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "nimble/nimble_port.h"
+#include "nimble/nimble_port_freertos.h"
+#include "host/ble_hs.h"
+#include "host/util/util.h"
+#include "services/gap/ble_svc_gap.h"
+#include "services/gatt/ble_svc_gatt.h"
+
+#define LINE_MAX        2048
+#define MAX_SUBS        3
+#define SEND_RETRIES    50
+
+static const char *TAG = "ble";
+
+/* 6e40000X-b5a3-f393-e0a9-e50e24dcca9e, little endian */
+#define NUS_UUID(x) BLE_UUID128_INIT(0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0, \
+                                     0x93, 0xf3, 0xa3, 0xb5, (x), 0x00, 0x40, 0x6e)
+static const ble_uuid128_t s_uuid_svc = NUS_UUID(0x01);
+static const ble_uuid128_t s_uuid_rx = NUS_UUID(0x02);
+static const ble_uuid128_t s_uuid_tx = NUS_UUID(0x03);
+
+static ble_link_line_cb_t s_on_line;
+static ble_link_conn_cb_t s_subs[MAX_SUBS];
+static int s_sub_cnt;
+static uint8_t s_own_addr_type;
+static uint16_t s_tx_handle;
+static volatile uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
+static volatile bool s_tx_subscribed;
+static char *s_line;                    /* PSRAM; touched only in the host task */
+static size_t s_line_len;
+
+static void advertise(void);
+
+static void notify_subs(bool connected)
+{
+    for (int i = 0; i < s_sub_cnt; i++) {
+        s_subs[i](connected);
+    }
+}
+
+/* Bytes from the phone: assemble lines; overlong lines are dropped up to the next '\n' */
+static void feed(const uint8_t *data, size_t len)
+{
+    for (size_t i = 0; i < len; i++) {
+        const char c = (char)data[i];
+        if (c == '\n') {
+            if (s_line_len <= LINE_MAX - 1) {
+                s_line[s_line_len] = '\0';
+                s_on_line(s_line, s_line_len);
+            } else {
+                ESP_LOGW(TAG, "linia za długa, pominięta");
+            }
+            s_line_len = 0;
+        } else if (s_line_len < LINE_MAX - 1) {
+            s_line[s_line_len++] = c;
+        } else {
+            s_line_len = LINE_MAX;      /* overflow marker */
+        }
+    }
+}
+
+static int rx_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    for (const struct os_mbuf *om = ctxt->om; om; om = SLIST_NEXT(om, om_next)) {
+        feed(om->om_data, om->om_len);
+    }
+    return 0;
+}
+
+static int tx_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    return 0;                           /* notify only; reads return an empty value */
+}
+
+static const struct ble_gatt_svc_def s_svcs[] = {
+    {
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = &s_uuid_svc.u,
+        .characteristics = (struct ble_gatt_chr_def[]) {
+            {
+                .uuid = &s_uuid_rx.u,
+                .access_cb = rx_access,
+                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
+            },
+            {
+                .uuid = &s_uuid_tx.u,
+                .access_cb = tx_access,
+                .val_handle = &s_tx_handle,
+                .flags = BLE_GATT_CHR_F_NOTIFY,
+            },
+            {0},
+        },
+    },
+    {0},
+};
+
+static int gap_event(struct ble_gap_event *ev, void *arg)
+{
+    switch (ev->type) {
+    case BLE_GAP_EVENT_CONNECT:
+        if (ev->connect.status != 0) {
+            ESP_LOGW(TAG, "połączenie nieudane: %d", ev->connect.status);
+            advertise();
+            return 0;
+        }
+        s_conn = ev->connect.conn_handle;
+        s_line_len = 0;
+        ESP_LOGI(TAG, "połączono");
+        notify_subs(true);
+        return 0;
+
+    case BLE_GAP_EVENT_DISCONNECT:
+        ESP_LOGI(TAG, "rozłączono (0x%x)", ev->disconnect.reason);
+        s_conn = BLE_HS_CONN_HANDLE_NONE;
+        s_tx_subscribed = false;
+        notify_subs(false);
+        advertise();
+        return 0;
+
+    case BLE_GAP_EVENT_SUBSCRIBE:
+        if (ev->subscribe.attr_handle == s_tx_handle) {
+            s_tx_subscribed = ev->subscribe.cur_notify;
+        }
+        return 0;
+
+    case BLE_GAP_EVENT_MTU:
+        ESP_LOGI(TAG, "MTU %d", ev->mtu.value);
+        return 0;
+
+    case BLE_GAP_EVENT_ADV_COMPLETE:
+        if (s_conn == BLE_HS_CONN_HANDLE_NONE) {
+            advertise();
+        }
+        return 0;
+    }
+    return 0;
+}
+
+/* Advertising: flags + NUS UUID (Gadgetbridge scans by UUID); the name goes to the scan response (31 B) */
+static void advertise(void)
+{
+    struct ble_hs_adv_fields fields = {0};
+    fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
+    fields.uuids128 = &s_uuid_svc;
+    fields.num_uuids128 = 1;
+    fields.uuids128_is_complete = 1;
+    int rc = ble_gap_adv_set_fields(&fields);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "adv_set_fields: %d", rc);
+        return;
+    }
+
+    struct ble_hs_adv_fields rsp = {0};
+    const char *name = ble_svc_gap_device_name();
+    rsp.name = (const uint8_t *)name;
+    rsp.name_len = strlen(name);
+    rsp.name_is_complete = 1;
+    rc = ble_gap_adv_rsp_set_fields(&rsp);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "adv_rsp_set_fields: %d", rc);
+        return;
+    }
+
+    struct ble_gap_adv_params params = {0};
+    params.conn_mode = BLE_GAP_CONN_MODE_UND;
+    params.disc_mode = BLE_GAP_DISC_MODE_GEN;
+    params.itvl_min = BLE_GAP_ADV_ITVL_MS(200);     /* phone reconnects by itself; no need to shout */
+    params.itvl_max = BLE_GAP_ADV_ITVL_MS(300);
+    rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &params, gap_event, NULL);
+    if (rc != 0 && rc != BLE_HS_EALREADY) {
+        ESP_LOGE(TAG, "adv_start: %d", rc);
+    }
+}
+
+static void on_sync(void)
+{
+    ble_hs_util_ensure_addr(0);
+    ble_hs_id_infer_auto(0, &s_own_addr_type);
+    uint8_t a[6] = {0};
+    ble_hs_id_copy_addr(s_own_addr_type, a, NULL);
+    ESP_LOGI(TAG, "adres %02X:%02X:%02X:%02X:%02X:%02X, reklama \"%s\"", a[5], a[4], a[3], a[2], a[1], a[0],
+             ble_svc_gap_device_name());
+    advertise();
+}
+
+static void on_reset(int reason)
+{
+    ESP_LOGE(TAG, "reset hosta: %d", reason);
+}
+
+static void host_task(void *param)
+{
+    nimble_port_run();
+    nimble_port_freertos_deinit();
+}
+
+esp_err_t ble_link_init(const char *name, ble_link_line_cb_t on_line)
+{
+    s_on_line = on_line;
+    s_line = heap_caps_malloc(LINE_MAX, MALLOC_CAP_SPIRAM);
+    if (!s_line) {
+        return ESP_ERR_NO_MEM;
+    }
+    esp_err_t err = nimble_port_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "nimble_port_init: %s", esp_err_to_name(err));
+        return err;
+    }
+    ble_hs_cfg.sync_cb = on_sync;
+    ble_hs_cfg.reset_cb = on_reset;
+
+    ble_svc_gap_init();
+    ble_svc_gatt_init();
+    int rc = ble_gatts_count_cfg(s_svcs);
+    if (rc == 0) {
+        rc = ble_gatts_add_svcs(s_svcs);
+    }
+    if (rc == 0) {
+        rc = ble_svc_gap_device_name_set(name);
+    }
+    if (rc != 0) {
+        ESP_LOGE(TAG, "GATT: %d", rc);
+        return ESP_FAIL;
+    }
+    nimble_port_freertos_init(host_task);
+    return ESP_OK;
+}
+
+void ble_link_subscribe(ble_link_conn_cb_t cb)
+{
+    if (s_sub_cnt < MAX_SUBS) {
+        s_subs[s_sub_cnt++] = cb;
+    }
+}
+
+bool ble_link_is_connected(void)
+{
+    return s_conn != BLE_HS_CONN_HANDLE_NONE;
+}
+
+esp_err_t ble_link_send(const char *data, size_t len)
+{
+    const uint16_t conn = s_conn;
+    if (conn == BLE_HS_CONN_HANDLE_NONE || !s_tx_subscribed) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    const size_t chunk = ble_att_mtu(conn) - 3;
+    while (len > 0) {
+        const size_t n = len < chunk ? len : chunk;
+        int rc = BLE_HS_ENOMEM;
+        for (int retry = 0; retry < SEND_RETRIES; retry++) {
+            struct os_mbuf *om = ble_hs_mbuf_from_flat(data, n);
+            if (om) {
+                rc = ble_gatts_notify_custom(conn, s_tx_handle, om);    /* consumes om */
+            }
+            if (rc != BLE_HS_ENOMEM) {
+                break;
+            }
+            vTaskDelay(pdMS_TO_TICKS(10));      /* mbuf pool full: wait for the controller */
+        }
+        if (rc != 0) {
+            ESP_LOGW(TAG, "notify: %d", rc);
+            return ESP_FAIL;
+        }
+        data += n;
+        len -= n;
+    }
+    return ESP_OK;
+}

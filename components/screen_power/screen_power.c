@@ -24,7 +24,7 @@ static void apply_locked(void)
 static void wake_locked(void)
 {
     s_on = true;
-    lv_display_trigger_activity(NULL);
+    lv_display_trigger_activity(lv_display_get_default());
     board_display_set_on(true);
     apply_locked();
     ESP_LOGI(TAG, "Ekran włączony");
@@ -105,7 +105,7 @@ bool screen_power_wake(void)
             s_blocker = NULL;
         }
     } else {
-        lv_display_trigger_activity(NULL);
+        lv_display_trigger_activity(lv_display_get_default());
     }
     lvgl_port_unlock();
     return was_off;

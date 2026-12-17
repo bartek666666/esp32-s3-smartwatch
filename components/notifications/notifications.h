@@ -25,6 +25,7 @@ typedef enum {
 
 typedef struct {
     uint32_t id;
+    uint32_t ext_id;        /* phone-side id (Gadgetbridge), 0 = local */
     notif_type_t type;
     time_t timestamp;
     bool read;
@@ -43,10 +44,13 @@ typedef void (*notif_cb_t)(notif_event_t ev, uint32_t id);
 
 void notif_init(void);                  /* also registers the "notif" console command */
 uint32_t notif_add(notif_type_t type, const char *app, const char *title, const char *text);
+/* Phone notification: an existing entry with the same ext_id is replaced (moves to the top, unread). */
+uint32_t notif_add_ext(notif_type_t type, const char *app, const char *title, const char *text, uint32_t ext_id);
 int notif_count(void);
 int notif_unread(void);
 bool notif_get(int index, notif_t *out); /* 0 = newest */
 void notif_mark_all_read(void);
 bool notif_delete(uint32_t id);
+bool notif_delete_ext(uint32_t ext_id);
 void notif_clear(void);
 void notif_subscribe(notif_cb_t cb);

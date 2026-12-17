@@ -42,15 +42,32 @@ static void copy_utf8(char *dst, const char *src, size_t size)
     dst[n] = '\0';
 }
 
-uint32_t notif_add(notif_type_t type, const char *app, const char *title, const char *text)
+/* Removes the i-th newest entry; caller holds the mutex */
+static void remove_at(int i)
+{
+    /* shift older entries one step towards the newest to close the gap */
+    for (int j = i; j < s_count - 1; j++) {
+        *slot(j) = *slot(j + 1);
+    }
+    s_count--;
+}
+
+uint32_t notif_add_ext(notif_type_t type, const char *app, const char *title, const char *text, uint32_t ext_id)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
+    for (int i = 0; ext_id && i < s_count; i++) {
+        if (slot(i)->ext_id == ext_id) {
+            remove_at(i);
+            break;
+        }
+    }
     notif_t *n = &s_items[s_head];
     s_head = (s_head + 1) % NOTIF_MAX;
     if (s_count < NOTIF_MAX) {
         s_count++;
     }
     n->id = s_next_id++;
+    n->ext_id = ext_id;
     n->type = type;
     n->timestamp = time(NULL);
     n->read = false;
@@ -63,6 +80,11 @@ uint32_t notif_add(notif_type_t type, const char *app, const char *title, const 
     ESP_LOGI(TAG, "#%lu %s: %s", (unsigned long)id, app, title);
     notify(NOTIF_EV_ADDED, id);
     return id;
+}
+
+uint32_t notif_add(notif_type_t type, const char *app, const char *title, const char *text)
+{
+    return notif_add_ext(type, app, title, text, 0);
 }
 
 int notif_count(void)
@@ -106,26 +128,32 @@ void notif_mark_all_read(void)
     }
 }
 
-bool notif_delete(uint32_t id)
+static bool delete_where(bool ext, uint32_t key)
 {
-    bool found = false;
+    uint32_t id = 0;
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    for (int i = 0; i < s_count; i++) {
-        if (slot(i)->id == id) {
-            /* shift older entries one step towards the newest to close the gap */
-            for (int j = i; j < s_count - 1; j++) {
-                *slot(j) = *slot(j + 1);
-            }
-            s_count--;
-            found = true;
+    for (int i = 0; key && i < s_count; i++) {
+        if ((ext ? slot(i)->ext_id : slot(i)->id) == key) {
+            id = slot(i)->id;
+            remove_at(i);
             break;
         }
     }
     xSemaphoreGive(s_mutex);
-    if (found) {
+    if (id) {
         notify(NOTIF_EV_CHANGED, id);
     }
-    return found;
+    return id != 0;
+}
+
+bool notif_delete(uint32_t id)
+{
+    return delete_where(false, id);
+}
+
+bool notif_delete_ext(uint32_t ext_id)
+{
+    return delete_where(true, ext_id);
 }
 
 void notif_clear(void)
