@@ -345,6 +345,68 @@ esp_err_t wifi_link_scan(wifi_ap_record_t *out, uint16_t *count)
     return err;
 }
 
+/* ---------- promiscuous session (sniffer tools) ---------- */
+
+static TaskHandle_t s_promisc_task;
+static volatile bool s_promisc_on;
+static struct {
+    uint32_t filter;
+    uint8_t channel;
+    wifi_link_promisc_cb_t cb;
+} s_promisc;
+
+/* Holds the mutex and the driver for the whole session; WiFi init needs an INTERNAL stack */
+static void promisc_task(void *arg)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (driver_up() == ESP_OK) {
+        const wifi_promiscuous_filter_t f = {.filter_mask = s_promisc.filter};
+        esp_wifi_set_promiscuous_filter(&f);
+        esp_wifi_set_promiscuous_rx_cb((wifi_promiscuous_cb_t)s_promisc.cb);
+        esp_wifi_set_promiscuous(true);
+        esp_wifi_set_channel(s_promisc.channel, WIFI_SECOND_CHAN_NONE);
+        s_promisc_on = true;
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        s_promisc_on = false;
+        esp_wifi_set_promiscuous(false);
+        driver_down();
+    }
+    xSemaphoreGive(s_mutex);
+    s_promisc_task = NULL;
+    vTaskDelete(NULL);
+}
+
+esp_err_t wifi_link_promisc_start(uint32_t filter_mask, uint8_t channel, wifi_link_promisc_cb_t cb)
+{
+    for (int i = 0; s_promisc_task && i < 100; i++) {
+        vTaskDelay(pdMS_TO_TICKS(10));          /* previous session still shutting down */
+    }
+    if (s_promisc_task) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    s_promisc.filter = filter_mask;
+    s_promisc.channel = channel ? channel : 1;
+    s_promisc.cb = cb;
+    return xTaskCreate(promisc_task, "wifi_promisc", 3072, NULL, 4, &s_promisc_task) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+esp_err_t wifi_link_set_channel(uint8_t channel)
+{
+    return s_promisc_on ? esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE) : ESP_ERR_INVALID_STATE;
+}
+
+bool wifi_link_promisc_active(void)
+{
+    return s_promisc_on;
+}
+
+void wifi_link_promisc_stop(void)
+{
+    if (s_promisc_task) {
+        xTaskNotifyGive(s_promisc_task);
+    }
+}
+
 /* Sync after boot, then once a day (retry after 30 min on failure) */
 static void ntp_task(void *arg)
 {

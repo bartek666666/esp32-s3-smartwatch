@@ -5,10 +5,17 @@
 #define LIST_H      290
 #define LIST_Y      12          /* offset of the list centre from the screen centre */
 #define TOAST_MS    3000
+#define CUSTOM_W    360         /* content area of a custom view */
+#define CUSTOM_H    290
+#define ACTION_W    84
+#define ACTION_H    40
+#define ACTION_X    96          /* action buttons left / right of the ✕ */
+#define ACTION_Y    (-26)
 
 static lv_obj_t *s_root;
 static lv_obj_t *s_status;
 static tool_view_close_cb_t s_on_close;
+static int s_action_cnt;
 static lv_obj_t *s_toast;
 static lv_timer_t *s_toast_timer;
 
@@ -80,10 +87,11 @@ static void close_cb(lv_event_t *e)
     tool_view_close();
 }
 
-lv_obj_t *tool_view_open(const char *title, tool_view_close_cb_t on_close)
+static lv_obj_t *open_view(const char *title, tool_view_close_cb_t on_close, bool with_list)
 {
     tool_view_close();
     s_on_close = on_close;
+    s_action_cnt = 0;
 
     s_root = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s_root);
@@ -99,23 +107,67 @@ lv_obj_t *tool_view_open(const char *title, tool_view_close_cb_t on_close)
     s_status = ui_theme_label(s_root, &font_hud_18, ui_pal.secondary, "");
     lv_obj_align(s_status, LV_ALIGN_TOP_MID, 0, 64);
 
-    lv_obj_t *list = lv_obj_create(s_root);
-    lv_obj_remove_style_all(list);
-    lv_obj_set_size(list, LIST_W, LIST_H);
-    lv_obj_align(list, LV_ALIGN_CENTER, 0, LIST_Y);
-    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list, 6, 0);
-    lv_obj_set_scroll_dir(list, LV_DIR_VER);
-    lv_obj_set_scroll_elastic(list, false);
-    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_set_gesture_bubble(list, true);          /* swipe right on the list still closes */
+    lv_obj_t *content = lv_obj_create(s_root);
+    lv_obj_remove_style_all(content);
+    lv_obj_set_gesture_bubble(content, true);       /* swipe right on the content still closes */
+    if (with_list) {
+        lv_obj_set_size(content, LIST_W, LIST_H);
+        lv_obj_align(content, LV_ALIGN_CENTER, 0, LIST_Y);
+        lv_obj_set_flex_flow(content, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(content, 6, 0);
+        lv_obj_set_scroll_dir(content, LV_DIR_VER);
+        lv_obj_set_scroll_elastic(content, false);
+        lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_OFF);
+    } else {
+        lv_obj_set_size(content, CUSTOM_W, CUSTOM_H);
+        lv_obj_align(content, LV_ALIGN_CENTER, 0, LIST_Y);
+        lv_obj_set_scrollable(content, false);
+    }
 
     lv_obj_t *x = ui_theme_label(s_root, &font_hud_24, ui_pal.main, LV_SYMBOL_CLOSE);
     lv_obj_set_clickable(x, true);
     lv_obj_set_ext_click_area(x, 20);
     lv_obj_align(x, LV_ALIGN_BOTTOM_MID, 0, -30);
     lv_obj_add_event_cb(x, close_cb, LV_EVENT_CLICKED, NULL);
-    return list;
+    return content;
+}
+
+lv_obj_t *tool_view_open(const char *title, tool_view_close_cb_t on_close)
+{
+    return open_view(title, on_close, true);
+}
+
+lv_obj_t *tool_view_open_custom(const char *title, tool_view_close_cb_t on_close)
+{
+    return open_view(title, on_close, false);
+}
+
+static void action_cb(lv_event_t *e)
+{
+    tool_view_action_cb_t cb = (tool_view_action_cb_t)lv_event_get_user_data(e);
+    cb();
+}
+
+lv_obj_t *tool_view_add_action(const char *label, tool_view_action_cb_t cb)
+{
+    if (!s_root || s_action_cnt >= 2) {
+        return NULL;
+    }
+    lv_obj_t *b = lv_obj_create(s_root);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, ACTION_W, ACTION_H);
+    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, s_action_cnt == 0 ? -ACTION_X : ACTION_X, ACTION_Y);
+    lv_obj_set_style_radius(b, 6, 0);
+    lv_obj_set_style_border_width(b, 2, 0);
+    lv_obj_set_style_border_color(b, ui_pal.secondary, 0);
+    lv_obj_set_style_bg_color(b, ui_pal.secondary, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(b, 120, LV_STATE_PRESSED);
+    lv_obj_set_scrollable(b, false);
+    lv_obj_add_event_cb(b, action_cb, LV_EVENT_CLICKED, (void *)cb);
+    lv_obj_t *l = ui_theme_label(b, &font_hud_18, ui_pal.secondary, label);
+    lv_obj_center(l);
+    s_action_cnt++;
+    return b;
 }
 
 void tool_view_set_status(const char *text)

@@ -34,5 +34,16 @@ int wifi_link_known_count(void);
 /* Unix time of the last successful NTP sync; 0 = none since boot */
 int64_t wifi_link_last_ntp(void);
 
+/*
+ * Promiscuous session for sniffer tools: driver up, filter (WIFI_PROMIS_FILTER_MASK_*), channel.
+ * Returns at once; the session waits for other WiFi jobs (mutex) and runs until _stop().
+ * cb runs in the WiFi task at high priority: copy a few fields, never block or touch LVGL.
+ */
+typedef void (*wifi_link_promisc_cb_t)(void *buf, wifi_promiscuous_pkt_type_t type);
+esp_err_t wifi_link_promisc_start(uint32_t filter_mask, uint8_t channel, wifi_link_promisc_cb_t cb);
+esp_err_t wifi_link_set_channel(uint8_t channel);      /* also for channel hopping */
+bool wifi_link_promisc_active(void);
+void wifi_link_promisc_stop(void);
+
 /* Active scan, blocking (~2-3 s). *count: in = capacity, out = found (sorted by RSSI). */
 esp_err_t wifi_link_scan(wifi_ap_record_t *out, uint16_t *count);

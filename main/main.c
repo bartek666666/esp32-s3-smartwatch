@@ -171,14 +171,32 @@ static const char *val_brightness(void)
     return buf;
 }
 
-/* APLIKACJE folder; the empty slots are reserved for SD files and further tools */
+/* Tool folders (stage 5); empty slots are filled step by step */
+static const quick_menu_item_t s_menu_wifi[QUICK_MENU_SEGMENTS] = {
+    {.label = "SKAN", .action = act_wifi_scan},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+};
+
+static const quick_menu_item_t s_menu_ble[QUICK_MENU_SEGMENTS] = {
+    {.label = "SKAN", .action = act_ble_scan},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+};
+
 static const quick_menu_item_t s_menu_apps[QUICK_MENU_SEGMENTS] = {
     {.label = "MUZYKA", .action = act_music},
     {.label = "INFO", .action = act_info},
-    {.label = "WIFI SKAN", .action = act_wifi_scan},
-    {.label = "BLE SKAN", .action = act_ble_scan},
-    {.label = NULL},
-    {.label = NULL},
+    {.label = "WIFI", .submenu = s_menu_wifi},
+    {.label = "BLE", .submenu = s_menu_ble},
+    {.label = NULL},            /* SIEĆ */
+    {.label = NULL},            /* NARZĘDZIA */
 };
 
 /* clockwise from 9 o'clock: APLIKACJE, TARCZA (top), USTAWIENIA | JASNOŚĆ, LATARKA (bottom), NOC */
