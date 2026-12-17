@@ -15,7 +15,10 @@ Poprzednia działająca wersja (LVGL 8): `../smartwatch_v0.2/` — nie ruszać, 
 main/main.c                 ← app_main: settings_init → board_i2c_init → time_service_init → qmi8658_init_async → board_battery_init → board_display_init → paleta → aplikacje → launcher_start → board_button_init → cli_start; on_settings() = jedyne miejsce zamiany ustawień na stan sprzętu/UI; pozycje okrągłego menu + latarka; komendy bench/cfg/bat
 components/board/           ← sprzęt: board_pins.h (WSZYSTKIE piny), board_i2c (jedna magistrala i2c_master), board_display (QSPI+LVGL+dotyk), board_touch (FT3168), board_battery (ADC), board_button, lcd_id
 components/app_core/        ← app_t (on_create/on_show/on_hide/on_destroy) + launcher = karuzela lv_tileview + panel powiadomień (gest w dół, lv_layer_top) + quick_menu (okrągłe menu po stuknięciu w tarczę)
-components/settings_store/  ← ustawienia w RAM + zapis NVS przez worker (stos INTERNAL, 2 s po zmianie), settings_subscribe
+components/settings_store/  ← ustawienia w RAM + zapis NVS przez worker (stos INTERNAL, 2 s po zmianie), settings_subscribe; nowe pola TYLKO na końcu struktury + SETTINGS_VERSION++ (starszy krótszy blob = migracja)
+components/notifications/   ← magazyn 10 powiadomień (kolejność dodania), notif_add() thread-safe — w etapie 4 woła go BLE; komenda notif
+components/music_remote/    ← stan odtwarzacza telefonu + komendy do backendu (BLE w etapie 4), bez backendu symulacja; komenda music
+components/screen_power/    ← JEDYNE miejsce ustawiania jasności; wygaszanie po bezczynności, budzenie (dotyk połykany na lv_layer_sys)
 components/ui_theme/        ← paleta HUD (vault 2.062), fonty Rajdhani (tools/gen_fonts.sh), tło na canvasie, helpery (ui_polar, ramka, etykieta)
 components/sun_calc/        ← wschód/zachód + zmierzchy, czyste C, test: tools/test/test_sun_calc.c (gcc na hoście)
 components/drivers/         ← sterowniki układów (EXTRA_COMPONENT_DIRS): pcf85063 (RTC, UTC), qmi8658 (IMU, port QST z v0.2)
@@ -24,6 +27,8 @@ components/cli/             ← konsola `watch>` na USB Serial/JTAG (/dev/ttyACM
 components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem (EXTRA_COMPONENT_DIRS)
   face_sun24/               ← tarcza A: 24h, pierścień faz słońca rysowany na tle, wskazówki z v0.2
   face_digital/             ← tarcza B: karta TIME z telefonu (pas ostrzegawczy, skala sekund z 60 lv_line)
+  notif_ui/                 ← lista w panelu powiadomień, baner (lv_layer_top), licznik ✉ dla tarcz
+  music/                    ← pilot muzyki (panel AUDIO z telefonu)
   info/                     ← stan systemu (bateria, RTC, IMU, pamięć, błędy dotyku)
   settings/                 ← lista ustawień (przełączniki, suwak, steppery czasu/daty/lokalizacji)
   test_screen/              ← ekran testowy, niezarejestrowany (diagnostyka)
@@ -42,7 +47,10 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - `board_button_init()` → board_button.c — BOOT (GPIO0), callback z taska przycisku (main: latarka → menu → panel → home)
 - `settings_get()/settings_update(fn, ctx)` → settings_store.c — zmiana w RAM + subskrybenci synchronicznie; wołać w kontekście LVGL / pod lockiem
 - `launcher_set_home()/launcher_rebuild_all()` → launcher.c — zmiana tarczy / przebudowa wszystkich kafli po zmianie palety (async)
-- `quick_menu_set_items()/quick_menu_tap_cb()` → quick_menu.c — tabela 6 pozycji z main.c; tarcze podpinają `quick_menu_tap_cb` pod SHORT_CLICKED tła
+- `quick_menu_set_items()/quick_menu_tap_cb()` → quick_menu.c — tabele 6 pozycji z main.c (`.submenu` = folder, `.label = NULL` = pusty slot); tarcze podpinają `quick_menu_tap_cb` pod SHORT_CLICKED tła
+- `launcher_show(app)` → launcher.c — przewinięcie do kafla aplikacji (nie używać indeksów); `launcher_set_panel_builder()` — treść panelu odtwarzana przy rebuild
+- `notif_subscribe()/music_remote_subscribe()` — callback w tasku zmieniającym stan (BLE/CLI) → UI przerzuca przez `lvgl_port_lock` + `lv_async_call`
+- `screen_power_wake()` → screen_power.c — zwraca true, jeśli ekran był zgaszony (wtedy nie wykonywać akcji zdarzenia)
 
 ## Zasady
 - Każde wywołanie lv_* spoza taska LVGL pod `lvgl_port_lock()/lvgl_port_unlock()`; callbacki aplikacji (`on_enter`/`on_exit`, eventy, `lv_timer`) już są w kontekście LVGL
@@ -65,6 +73,7 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - [x] Etap 3b: ustawienia (NVS), Info, Ustawienia, tarcza B, okrągłe menu — OK 2026-12-17 (`47326eb`)
 - Brak akumulatora w zegarku → ADC pokazuje napięcie USB (~4,6 V), UI: „ZASILANIE USB”
 - [x] Alokacje LVGL w PSRAM (2026-12-17): internal ~203 KB
-- [ ] Etap 3c: lista powiadomień, pilot muzyki
+- [x] Etap 3c: powiadomienia (lista, baner, licznik), menu wielopoziomowe, pilot muzyki, wygaszanie ekranu — OK 2026-12-17 (`978d3ef`)
+- Polskie znaki wpisane w konsoli giną (linenoise ESP) — testować ASCII; teksty z kodu/BLE są OK
 - [ ] FT3168: ~4-sekundowe okresy braku odpowiedzi (2× w 11 min)
 - [ ] Etap 4: BLE (NimBLE: CTS, powiadomienia, pilot muzyki) + WiFi z koegzystencją
