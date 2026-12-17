@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "esp_err.h"
 
 /*
@@ -21,6 +22,22 @@ esp_err_t ble_link_init(const char *name, ble_link_line_cb_t on_line);
 void ble_link_subscribe(ble_link_conn_cb_t cb);
 
 bool ble_link_is_connected(void);
+
+/* One advertising report (scan responses arrive as separate reports for the same address). */
+typedef struct {
+    uint8_t addr[6];                    /* addr[5] = most significant byte, as printed */
+    int8_t rssi;
+    bool scan_rsp;
+    char name[32];                      /* "" = not in this report */
+    int32_t company;                    /* manufacturer data company ID, -1 = none */
+} ble_link_adv_t;
+
+/* Called in the NimBLE host task; copy and return quickly. */
+typedef void (*ble_link_adv_cb_t)(const ble_link_adv_t *adv);
+
+/* Active scan alongside the Gadgetbridge connection (low duty cycle). */
+esp_err_t ble_link_scan_start(ble_link_adv_cb_t cb);
+void ble_link_scan_stop(void);
 
 /* Sends raw bytes as TX notifications in MTU-sized chunks. Any task except the NimBLE host. */
 esp_err_t ble_link_send(const char *data, size_t len);

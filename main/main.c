@@ -21,6 +21,7 @@
 #include "gadgetbridge.h"
 #include "wifi_link.h"
 #include "wifi_scan.h"
+#include "ble_scan.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_lvgl_port.h"
@@ -105,6 +106,11 @@ static void act_wifi_scan(void)
     wifi_scan_open();
 }
 
+static void act_ble_scan(void)
+{
+    ble_scan_open();
+}
+
 static void act_settings(void)
 {
     launcher_show(&settings_app);
@@ -165,12 +171,12 @@ static const char *val_brightness(void)
     return buf;
 }
 
-/* APLIKACJE folder; empty slots are reserved for WiFi/BLE scanners and SD files (stage 4+) */
+/* APLIKACJE folder; the empty slots are reserved for SD files and further tools */
 static const quick_menu_item_t s_menu_apps[QUICK_MENU_SEGMENTS] = {
     {.label = "MUZYKA", .action = act_music},
     {.label = "INFO", .action = act_info},
     {.label = "WIFI SKAN", .action = act_wifi_scan},
-    {.label = NULL},
+    {.label = "BLE SKAN", .action = act_ble_scan},
     {.label = NULL},
     {.label = NULL},
 };

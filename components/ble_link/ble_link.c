@@ -34,6 +34,8 @@ static volatile bool s_tx_subscribed;
 static char *s_line;                    /* PSRAM; touched only in the host task */
 static size_t s_line_len;
 
+static ble_link_adv_cb_t s_adv_cb;
+
 static void advertise(void);
 
 static void notify_subs(bool connected)
@@ -241,6 +243,53 @@ void ble_link_subscribe(ble_link_conn_cb_t cb)
     if (s_sub_cnt < MAX_SUBS) {
         s_subs[s_sub_cnt++] = cb;
     }
+}
+
+static int disc_event(struct ble_gap_event *ev, void *arg)
+{
+    if (ev->type != BLE_GAP_EVENT_DISC || !s_adv_cb) {
+        return 0;
+    }
+    ble_link_adv_t a = {.rssi = ev->disc.rssi, .company = -1,
+                        .scan_rsp = ev->disc.event_type == BLE_HCI_ADV_RPT_EVTYPE_SCAN_RSP};
+    memcpy(a.addr, ev->disc.addr.val, 6);
+    struct ble_hs_adv_fields f;
+    if (ble_hs_adv_parse_fields(&f, ev->disc.data, ev->disc.length_data) == 0) {
+        if (f.name && f.name_len) {
+            const size_t n = f.name_len < sizeof(a.name) - 1 ? f.name_len : sizeof(a.name) - 1;
+            memcpy(a.name, f.name, n);
+            a.name[n] = '\0';
+        }
+        if (f.mfg_data && f.mfg_data_len >= 2) {
+            a.company = f.mfg_data[0] | (f.mfg_data[1] << 8);
+        }
+    }
+    s_adv_cb(&a);
+    return 0;
+}
+
+esp_err_t ble_link_scan_start(ble_link_adv_cb_t cb)
+{
+    s_adv_cb = cb;
+    const struct ble_gap_disc_params p = {
+        .itvl = BLE_GAP_SCAN_ITVL_MS(100),
+        .window = BLE_GAP_SCAN_WIN_MS(40),      /* leaves air time for the phone connection */
+        .passive = 0,                           /* active: scan responses carry most names */
+        .filter_duplicates = 0,                 /* we want RSSI updates */
+    };
+    const int rc = ble_gap_disc(s_own_addr_type, BLE_HS_FOREVER, &p, disc_event, NULL);
+    if (rc != 0 && rc != BLE_HS_EALREADY) {
+        ESP_LOGE(TAG, "disc: %d", rc);
+        s_adv_cb = NULL;
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}
+
+void ble_link_scan_stop(void)
+{
+    ble_gap_disc_cancel();
+    s_adv_cb = NULL;
 }
 
 bool ble_link_is_connected(void)
