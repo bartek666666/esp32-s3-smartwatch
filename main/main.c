@@ -20,6 +20,7 @@
 #include "screen_power.h"
 #include "gadgetbridge.h"
 #include "wifi_link.h"
+#include "wifi_scan.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_lvgl_port.h"
@@ -99,6 +100,11 @@ static void act_info(void)
     launcher_show(&info_app);
 }
 
+static void act_wifi_scan(void)
+{
+    wifi_scan_open();
+}
+
 static void act_settings(void)
 {
     launcher_show(&settings_app);
@@ -163,7 +169,7 @@ static const char *val_brightness(void)
 static const quick_menu_item_t s_menu_apps[QUICK_MENU_SEGMENTS] = {
     {.label = "MUZYKA", .action = act_music},
     {.label = "INFO", .action = act_info},
-    {.label = NULL},
+    {.label = "WIFI SKAN", .action = act_wifi_scan},
     {.label = NULL},
     {.label = NULL},
     {.label = NULL},
