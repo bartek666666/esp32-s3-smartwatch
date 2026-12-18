@@ -12,16 +12,20 @@ Poprzednia działająca wersja (LVGL 8): `../smartwatch_v0.2/` — nie ruszać, 
 
 ## Struktura katalogów
 ```
-main/main.c                 ← app_main: settings_init → notif/music init → board_i2c_init → time_service_init → qmi8658_init_async → board_battery_init → board_display_init → screen_power → paleta → aplikacje → launcher_start → board_button_init → gadgetbridge_init (BLE) → wifi_link_init → cli_start; on_settings() = jedyne miejsce zamiany ustawień na stan sprzętu/UI; pozycje okrągłego menu + latarka; komendy bench/cfg/bat
+main/main.c                 ← app_main: settings_init → notif/music init → board_i2c_init → time_service_init → qmi8658_init_async → board_battery_init → sd_store_init → board_display_init → screen_power → paleta → aplikacje → launcher_start → board_button_init → gadgetbridge_init (BLE) → alert hooks → alarms_init → steps_init (+ hook podniesienia) → usb_modes_init → trackers_init → wifi_link_init → cli_start; tabele menu (APLIKACJE ▸ WIFI/BLE/SIEĆ/NARZĘDZIA ▸ USB) i BOOT_ACTIONS (gesty BOOT); on_settings() = jedyne miejsce zamiany ustawień na stan sprzętu/UI; pozycje okrągłego menu + latarka; komendy bench/cfg/bat
 components/board/           ← sprzęt: board_pins.h (WSZYSTKIE piny), board_i2c (jedna magistrala i2c_master), board_display (QSPI+LVGL+dotyk), board_touch (FT3168), board_battery (ADC), board_button, lcd_id
-components/app_core/        ← app_t (on_create/on_show/on_hide/on_destroy) + launcher = karuzela lv_tileview + panel powiadomień (gest w dół, lv_layer_top) + quick_menu (okrągłe menu po stuknięciu w tarczę) + tool_view (pełnoekranowe narzędzia z APLIKACJE, toast) + ring_kb (klawiatura-pierścień)
+components/app_core/        ← app_t (on_create/on_show/on_hide/on_destroy) + launcher = karuzela lv_tileview + panel powiadomień (gest w dół, lv_layer_top) + quick_menu (okrągłe menu po stuknięciu w tarczę) + tool_view (pełnoekranowe narzędzia, ≤2 akcje, toast, trzyma ekran włączony) + ring_kb (klawiatura-pierścień) + gauge (geiger RSSI) + alert (pełnoekranowy alarm, hook dźwięku = telefon) + ring_picker (pierścień-pokrętło lv_arc)
 components/settings_store/  ← ustawienia w RAM + zapis NVS przez worker (stos INTERNAL, 2 s po zmianie), settings_subscribe; nowe pola TYLKO na końcu struktury + SETTINGS_VERSION++ (starszy krótszy blob = migracja)
 components/notifications/   ← magazyn 10 powiadomień (kolejność dodania), thread-safe; notif_add_ext(ext_id) = powiadomienie z telefonu (ten sam id GB zastępuje wpis); komenda notif
 components/music_remote/    ← stan odtwarzacza telefonu + komendy do backendu (Gadgetbridge); ostatni utwór w RTC_NOINIT (przeżywa reset); komenda music
-components/ble_link/        ← NimBLE: peripheral z Nordic UART (reklama "Bangle.js 2012"), składanie linii, notify w kawałkach MTU; skan (observer) dla BLE SKAN
+components/ble_link/        ← NimBLE: peripheral z Nordic UART (reklama "Bangle.js 2012"), 2 połączenia (telefon = subskrybent TX + host HID), bondy w NVS; skan z wieloma subskrybentami (aktywny/pasywny, duty); ble_hid.c = HID-over-GATT (klawiatura + consumer) dla PILOTA
 components/gadgetbridge/    ← protokół Bangle.js: task gb + kolejka; gb_parse.c = czyste C (test: tools/test_gb_parse.c na hoście); komenda gb [linia]
-components/wifi_link/       ← WiFi NA ŻĄDANIE (init/deinit na każde zadanie, mutex): NTP (po starcie + co 24 h, najsilniejsza znana sieć), skan, join; do 32 znanych sieci w NVS "wifi"; komenda wifi
-components/screen_power/    ← JEDYNE miejsce ustawiania jasności; wygaszanie po bezczynności, budzenie (dotyk połykany na lv_layer_sys)
+components/wifi_link/       ← WiFi NA ŻĄDANIE (init/deinit na każde zadanie, mutex): NTP (po starcie + co 24 h, najsilniejsza znana sieć), skan, join, sesja promiscuous (sniffery), sesja STA (LAN, wybrana sieć); do 32 znanych sieci w NVS "wifi"; komenda wifi
+components/sd_store/        ← karta SD (SDMMC 1-bit, FAT /sd, nigdy auto-format), CSV do /sd/logi, oddanie karty dla DYSKU USB
+components/oui/             ← producent po MAC z /sd/oui.txt (wyszukiwanie binarne, tools/gen_oui.py)
+components/alarms/          ← budziki (lista ≤10 w NVS, task co minutę, drzemka)
+components/steps/           ← krokomierz programowy z akcelerometru 25 Hz (sprzętowy QMI8658 nie liczy), historia 7 dni, hook próbek dla podniesienia nadgarstka
+components/screen_power/    ← JEDYNE miejsce ustawiania jasności; wygaszanie po bezczynności, budzenie (dotyk połykany na lv_layer_sys), hold (licznik), AOD (jedna wskazówka 24 h, jasność 30), podniesienie nadgarstka
 components/ui_theme/        ← paleta HUD (vault 2.062), fonty Rajdhani (tools/gen_fonts.sh), tło na canvasie, helpery (ui_polar, ramka, etykieta)
 components/sun_calc/        ← wschód/zachód + zmierzchy, czyste C, test: tools/test/test_sun_calc.c (gcc na hoście)
 components/drivers/         ← sterowniki układów (EXTRA_COMPONENT_DIRS): pcf85063 (RTC, UTC), qmi8658 (IMU, port QST z v0.2)
@@ -32,8 +36,16 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
   face_digital/             ← tarcza B: karta TIME z telefonu (pas ostrzegawczy, skala sekund z 60 lv_line)
   notif_ui/                 ← lista w panelu powiadomień, baner (lv_layer_top), licznik ✉ dla tarcz
   music/                    ← pilot muzyki (panel AUDIO z telefonu)
-  wifi_scan/                ← skaner WiFi (tool_view), stuknięcie = połącz, przytrzymanie = nowe hasło
-  ble_scan/                 ← skaner BLE (tool_view), producent z Company ID
+  wifi_scan/                ← skaner WiFi: szczegóły (POŁĄCZ, SZUKAJ), przytrzymanie = nowe hasło, ZAPIS
+  ble_scan/                 ← skaner BLE: szczegóły zdekodowanej reklamy, SZUKAJ, ZAPIS
+  wifi_tools/               ← KANAŁY, PROBE, ATAKI, szukacz AP (sesja promiscuous)
+  ble_tools/                ← ble_decode (iBeacon/Eddystone/Apple/Fast Pair; test na PC), szukacz BLE, TRACKERY (praca w tle)
+  lan_tools/                ← LAN SKAN (wybór sieci, ARP, PTR/mDNS) + porty (48 nazwanych / PEŁNY)
+  hid_remote/               ← PILOT BLE HID (MEDIA / SLAJDY)
+  chrono/                   ← STOPER, MINUTNIK, BUDZIK (lista + edycja)
+  steps_app/                ← KROKI (dziś, cel, 7 dni)
+  files/                    ← PLIKI (/sd albo /usb przez files_open_at)
+  usb_modes/                ← DYSK (karta SD jako pendrive, esp_tinyusb 1.x) i PENDRIVE (host MSC, log na /sd/logi/usb.log, CLI usblog); wyjście = restart
   info/                     ← stan systemu (bateria, RTC, IMU, pamięć, błędy dotyku)
   settings/                 ← lista ustawień (przełączniki, suwak, steppery czasu/daty/lokalizacji)
   test_screen/              ← ekran testowy, niezarejestrowany (diagnostyka)
@@ -58,7 +70,10 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - `screen_power_wake()` → screen_power.c — zwraca true, jeśli ekran był zgaszony (wtedy nie wykonywać akcji zdarzenia)
 - `ble_link_send()/ble_link_subscribe()` → ble_link.c — „połączony” dopiero po subskrypcji TX przez telefon; nie wołać send z taska hosta NimBLE
 - `wifi_link_join()/wifi_link_scan()/wifi_link_ntp_sync()` → wifi_link.c — blokujące, wołać z osobnego taska (nie LVGL)
-- `tool_view_open()/tool_view_toast()` → tool_view.c; `ring_kb_open()` → ring_kb.c; BOOT zamyka kolejno: menu → klawiatura → narzędzie → panel → tarcza
+- `tool_view_open()/tool_view_toast()` → tool_view.c; `ring_kb_open()` → ring_kb.c; BOOT zamyka kolejno: alarm → menu → klawiatura → narzędzie → panel → tarcza
+- `board_button` → SHORT/LONG/DOUBLE; LONG/DOUBLE uruchamiają akcje z `BOOT_ACTIONS` (main.c) wg `settings_t.boot_long/boot_double`; nazwy do `settings_app_set_boot_actions()` PRZED `launcher_register(&settings_app)`
+- `alert_show()` → alert.c — alarm pełnoekranowy; dźwięk = `gadgetbridge_find_phone()` (zegarek nie ma brzęczyka/wibracji)
+- `wifi_link_sta_start(ssid, cb)` / `wifi_link_promisc_start()` — sesje WiFi w osobnych taskach trzymających mutex
 
 ## Zasady
 - Każde wywołanie lv_* spoza taska LVGL pod `lvgl_port_lock()/lvgl_port_unlock()`; callbacki aplikacji (`on_enter`/`on_exit`, eventy, `lv_timer`) już są w kontekście LVGL
@@ -71,7 +86,10 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - Paleta: widgety biorą kolory z `ui_pal` w `on_create`; po zmianie palety przebudowa (`launcher_rebuild_all`), nie przemalowywanie
 - Gadgetbridge wysyła tytuł utworu TYLKO przy zmianie (nigdy po ponownym połączeniu) — nie szukać błędu po stronie zegarka; linie do telefonu kończyć `\r\n` (GB obcina znak przed LF)
 - Otwarcie /dev/ttyACM0 resetuje zegarek (DTR z cdc_acm) — do długich testów stały logger (scratchpad serd.py + FIFO)
-- Budżet RAM wewn.: ~85 KB wolnego z BLE, minimum ~25 KB w trakcie skanu WiFi — nowe rzeczy na stałe w PSRAM
+- Budżet RAM wewn.: ~71 KB wolnego z BLE (2 połączenia), minimum ~12 KB przy NTP po starcie — nowe rzeczy na stałe w PSRAM
+- Widok `tool_view` ma treść 12 px poniżej środka ekranu — elementy, które mają być na środku tarczy (pierścienie), wyrównywać z `-12`
+- Wersje host USB przypięte w `main/idf_component.yml` (usb ~1.1, usb_host_msc ~1.2) — nowsze nie budują się z tą migawką IDF
+- Nowy plik w `ui_theme/fonts/` wymaga `idf.py reconfigure` (file GLOB)
 - Pamięć LVGL: `LV_USE_CUSTOM_MALLOC` → `board_lv_mem.c` (`heap_caps_malloc` w PSRAM, fallback na internal). Zwykły malloc dawał obiekty <16 KB do RAM wewn. (154 → 203 KB wolnego po zmianie, FPS bez zmian). NIE wracać do wbudowanej puli TLSF — to wywaliło migrację w 03.2026
 
 ## Aktualny stan
@@ -88,3 +106,5 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - Polskie znaki wpisane w konsoli giną (linenoise ESP) — testować ASCII; teksty z kodu/BLE są OK
 - [ ] FT3168: ~4-sekundowe okresy braku odpowiedzi (2× w 11 min)
 - [x] Etap 4: Gadgetbridge (powiadomienia, połączenia, muzyka w obie strony, czas, bateria), WiFi + NTP, skanery WiFi/BLE, klawiatura-pierścień, zapamiętane sieci — OK 2026-12-17 (`378d961`)
+- [x] Etap 5: narzędzia „Flipper” (WiFi/BLE/LAN, SD + OUI, DYSK USB, PILOT HID), stoper/minutnik/budziki, krokomierz, podniesienie nadgarstka, AOD, gesty BOOT — OK 2026-12-18 (`e7d2731`)
+- [ ] PENDRIVE: kod gotowy, test wymaga adaptera OTG z zasilaniem (dok USB-C z PD nie działa: Rd na CC, brak VBUS/PD)
