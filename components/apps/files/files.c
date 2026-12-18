@@ -24,6 +24,10 @@ typedef struct {
 } entry_t;
 
 static char s_path[PATH_LEN] = SD_STORE_ROOT;
+static char s_root[16] = SD_STORE_ROOT;  /* top folder of this browser: /sd or /usb */
+static const char *s_title = "PLIKI SD";
+static void (*s_on_back)(void);         /* called when the list is left (not for the file view) */
+static bool s_to_file;                  /* list closed by opening the file view */
 static entry_t *s_entries;              /* PSRAM */
 static int s_count;
 static lv_obj_t *s_list;
@@ -81,7 +85,7 @@ static void read_dir(void)
 
 static bool at_root(void)
 {
-    return strcmp(s_path, SD_STORE_ROOT) == 0;
+    return strcmp(s_path, s_root) == 0;
 }
 
 static void build_list(void);
@@ -149,8 +153,8 @@ static void build_list(void)
     }
     uint64_t total, free_b;
     char status[PATH_LEN + 32];
-    const char *rel = s_path + strlen(SD_STORE_ROOT);
-    if (sd_store_space(&total, &free_b)) {
+    const char *rel = s_path + strlen(s_root);
+    if (strcmp(s_root, SD_STORE_ROOT) == 0 && sd_store_space(&total, &free_b)) {
         snprintf(status, sizeof(status), "%s  ::  WOLNE %llu MB", rel[0] ? rel : "/", (unsigned long long)(free_b >> 20));
     } else {
         snprintf(status, sizeof(status), "%s", rel[0] ? rel : "/");
@@ -161,6 +165,17 @@ static void build_list(void)
 static void list_on_close(void)
 {
     s_list = NULL;
+    if (s_to_file) {
+        s_to_file = false;
+    } else if (s_on_back) {
+        s_on_back();
+    }
+}
+
+static void open_list(void)
+{
+    s_list = tool_view_open(s_title, list_on_close);
+    build_list();
 }
 
 /* ---------- file view: preview + delete ---------- */
@@ -181,7 +196,7 @@ static void file_on_close(void)
 {
     s_del_btn = NULL;
     if (!s_replaced) {
-        files_open();                   /* back to the folder */
+        open_list();                    /* back to the folder */
     }
     s_replaced = false;
 }
@@ -209,6 +224,7 @@ static void open_file(void *arg)
 {
     const int idx = (int)(intptr_t)arg;
     const entry_t *e = &s_entries[idx];
+    s_to_file = true;
     lv_obj_t *c = tool_view_open_custom(e->name, file_on_close);
     s_confirm = false;
     char sz[16];
@@ -251,16 +267,27 @@ static void open_file(void *arg)
     s_del_btn = tool_view_add_action("USUŃ", act_delete);
 }
 
-void files_open(void)
+void files_open_at(const char *root, const char *title, void (*on_back)(void))
 {
     if (!s_entries) {
         s_entries = heap_caps_calloc(MAX_ENTRIES, sizeof(entry_t), MALLOC_CAP_SPIRAM);
     }
-    s_list = tool_view_open("PLIKI SD", list_on_close);
+    if (strcmp(root, s_root) != 0) {
+        strlcpy(s_root, root, sizeof(s_root));
+        strlcpy(s_path, root, sizeof(s_path));
+    }
+    s_title = title;
+    s_on_back = on_back;
+    s_to_file = false;
+    open_list();
+}
+
+void files_open(void)
+{
     if (!sd_store_ready()) {
-        tool_view_set_status("");
+        tool_view_open("PLIKI SD", NULL);
         tool_view_toast("BRAK KARTY SD", TOOL_TOAST_ERR);
         return;
     }
-    build_list();
+    files_open_at(SD_STORE_ROOT, "PLIKI SD", NULL);
 }

@@ -4,3 +4,6 @@ dependencies:
   espressif/esp_lvgl_port: "^2"
   espressif/esp_lcd_sh8601: "^2"
   espressif/esp_tinyusb: "^1.7"
+  # PENDRIVE: newer usb (esp_hal_usb) / usb_host_msc (diskio_bdl.h) need a newer IDF than our 6.1-dev snapshot
+  espressif/usb_host_msc: "~1.2.0"
+  espressif/usb: "~1.1.0"

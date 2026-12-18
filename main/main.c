@@ -228,12 +228,21 @@ static const quick_menu_item_t s_menu_net[QUICK_MENU_SEGMENTS] = {
     {.label = NULL},
 };
 
+static const quick_menu_item_t s_menu_usb[QUICK_MENU_SEGMENTS] = {
+    {.label = "DYSK", .action = act_usb_disk},
+    {.label = "PENDRIVE", .action = usb_pendrive_open},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+};
+
 static const quick_menu_item_t s_menu_tools[QUICK_MENU_SEGMENTS] = {
     {.label = "STOPER", .action = stopwatch_open},
     {.label = "MINUTNIK", .action = timer_open},
     {.label = "BUDZIK", .action = alarm_app_open},
     {.label = "PLIKI SD", .action = act_files},
-    {.label = "DYSK USB", .action = act_usb_disk},
+    {.label = "USB", .submenu = s_menu_usb},
     {.label = "KROKI", .action = steps_app_open},
 };
 
@@ -430,6 +439,7 @@ void app_main(void)
     alert_set_hooks(&alert_hooks);
     alarms_init(on_alarm);
     steps_init();
+    usb_modes_init();
     steps_set_sample_hook(screen_power_motion);            /* raise to wake */
     trackers_init();                            /* optional background tracker detector */
     wifi_link_init();                           /* WiFi on demand: NTP once a day */
