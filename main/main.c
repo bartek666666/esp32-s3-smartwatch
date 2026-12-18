@@ -36,10 +36,12 @@
 #include "usb_modes.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "esp_lvgl_port.h"
 #include <stdio.h>
 #include <strings.h>
 #include "mbedtls/base64.h"
+#include "esp_log.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -446,21 +448,39 @@ static int cmd_open(int argc, char **argv)
 
 /* shot NAME: the screen + lv_layer_top as RGB888, base64 between "SHOT NAME W H" and "SHOTEND"
    (tools/shot.py turns it into a PNG) */
+typedef struct {
+    lv_draw_buf_t *scr, *top;
+    SemaphoreHandle_t done;
+} shot_t;
+
+static void shot_async(void *arg)          /* rendering needs the LVGL task's big stack */
+{
+    shot_t *sh = arg;
+    sh->scr = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_ARGB8888);
+    sh->top = lv_snapshot_take(lv_layer_top(), LV_COLOR_FORMAT_ARGB8888);
+    xSemaphoreGive(sh->done);
+}
+
 static int cmd_shot(int argc, char **argv)
 {
+    shot_t sh = {.done = xSemaphoreCreateBinary()};
     lvgl_port_lock(0);
-    lv_draw_buf_t *scr = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_ARGB8888);
-    lv_draw_buf_t *top = lv_snapshot_take(lv_layer_top(), LV_COLOR_FORMAT_ARGB8888);
+    lv_async_call(shot_async, &sh);
     lvgl_port_unlock();
+    xSemaphoreTake(sh.done, portMAX_DELAY);
+    vSemaphoreDelete(sh.done);
+    lv_draw_buf_t *scr = sh.scr, *top = sh.top;
     if (!scr || !top) {
         printf("snapshot: brak pamięci\n");
         goto out;
     }
     const uint32_t w = scr->header.w, h = scr->header.h;
+    esp_log_level_set("*", ESP_LOG_ERROR);     /* other tasks' logs would cut into the stream */
     printf("SHOT %s %lu %lu\n", argc > 1 ? argv[1] : "shot", (unsigned long)w, (unsigned long)h);
     uint8_t rgb[48];
-    unsigned char line[72];
+    unsigned char b64[72];
     size_t n = 0;
+    uint32_t seq = 0;
     for (uint32_t y = 0; y < h; y++) {
         const uint8_t *a = scr->data + y * scr->header.stride;
         const uint8_t *b = top->data + y * top->header.stride;
@@ -468,19 +488,18 @@ static int cmd_shot(int argc, char **argv)
             for (int c = 2; c >= 0; c--) {              /* ARGB8888 in memory: B G R A */
                 rgb[n++] = (uint8_t)((b[c] * b[3] + a[c] * (255 - b[3])) / 255);
             }
-            if (n == sizeof(rgb)) {
+            if (n == sizeof(rgb) || (y == h - 1 && x == w - 1)) {
                 size_t olen;
-                mbedtls_base64_encode(line, sizeof(line), &olen, rgb, n);
-                printf("%.*s\n", (int)olen, line);
+                mbedtls_base64_encode(b64, sizeof(b64), &olen, rgb, n);
+                printf("%05lX:%.*s\n", (unsigned long)seq++, (int)olen, b64);   /* numbered: a lost line stays a gap */
                 n = 0;
+                if (seq % 32 == 0) {
+                    vTaskDelay(1);              /* let the idle task feed the watchdog */
+                }
             }
         }
     }
-    if (n) {
-        size_t olen;
-        mbedtls_base64_encode(line, sizeof(line), &olen, rgb, n);
-        printf("%.*s\n", (int)olen, line);
-    }
+    esp_log_level_set("*", ESP_LOG_INFO);
     printf("SHOTEND\n");
 out:
     if (scr) {
