@@ -24,6 +24,7 @@
 #include "ble_scan.h"
 #include "sd_store.h"
 #include "files.h"
+#include "wifi_tools.h"
 #include "usb_modes.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -187,9 +188,9 @@ static const char *val_brightness(void)
 /* Tool folders (stage 5); empty slots are filled step by step */
 static const quick_menu_item_t s_menu_wifi[QUICK_MENU_SEGMENTS] = {
     {.label = "SKAN", .action = act_wifi_scan},
-    {.label = NULL},
-    {.label = NULL},
-    {.label = NULL},
+    {.label = "KANAŁY", .action = channels_open},
+    {.label = "PROBE", .action = probe_open},
+    {.label = "ATAKI", .action = attacks_open},
     {.label = NULL},
     {.label = NULL},
 };
