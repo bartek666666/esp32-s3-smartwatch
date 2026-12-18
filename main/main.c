@@ -56,6 +56,8 @@ static void apply_palette(const settings_t *s)
 }
 
 /* Single place where settings turn into hardware/UI state. Runs in the LVGL context. */
+static void apply_boot_gestures(const settings_t *s);
+
 static void on_settings(const settings_t *s)
 {
     if (s->brightness != s_applied.brightness || s->night != s_applied.night) {
@@ -69,6 +71,7 @@ static void on_settings(const settings_t *s)
     if (s->face != s_applied.face) {
         launcher_set_home(face_app(s->face));
     }
+    apply_boot_gestures(s);
     s_applied = *s;
 }
 
@@ -90,6 +93,10 @@ static void flashlight_tap_cb(lv_event_t *e)
 
 static void act_flashlight(void)
 {
+    if (s_flashlight) {
+        flashlight_off();
+        return;
+    }
     s_flashlight = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s_flashlight);
     lv_obj_set_size(s_flashlight, UI_SCREEN_SIZE, UI_SCREEN_SIZE);
@@ -284,8 +291,27 @@ static void alert_missed(const char *title)
     notif_add(NOTIF_TYPE_OTHER, "Zegarek", "Przegapiony alarm", title);
 }
 
-/* BOOT: wake only if dark; else flashlight off, otherwise menu / panel / home (launcher_home) */
-static void on_button(void)
+/* BOOT long / double press actions, chosen in USTAWIENIA (settings_t.boot_long / boot_double) */
+static const struct {
+    const char *name;
+    void (*fn)(void);
+} BOOT_ACTIONS[] = {
+    {"BRAK", NULL}, {"LATARKA", act_flashlight}, {"STOPER", stopwatch_open}, {"MINUTNIK", timer_open},
+    {"BUDZIK", alarm_app_open}, {"PILOT", hid_remote_open}, {"MUZYKA", act_music}, {"SKAN WIFI", act_wifi_scan},
+    {"SKAN BLE", act_ble_scan}, {"LAN SKAN", lan_scan_open}, {"TRACKERY", trackers_open}, {"PLIKI SD", act_files},
+};
+#define BOOT_ACTION_CNT (sizeof(BOOT_ACTIONS) / sizeof(BOOT_ACTIONS[0]))
+static const char *s_boot_names[BOOT_ACTION_CNT];
+
+static void apply_boot_gestures(const settings_t *s)
+{
+    board_button_set_gestures(s->boot_long && s->boot_long < BOOT_ACTION_CNT,
+                              s->boot_double && s->boot_double < BOOT_ACTION_CNT);
+}
+
+/* BOOT: wake only if dark; else flashlight off, otherwise menu / panel / home (launcher_home);
+   long / double press run the chosen action */
+static void on_button(board_button_event_t ev)
 {
     if (screen_power_wake()) {
         return;
@@ -294,6 +320,14 @@ static void on_button(void)
     const bool light = s_flashlight != NULL;
     if (light) {
         flashlight_off();
+    } else if (ev != BOARD_BUTTON_SHORT && !alert_is_open()) {
+        const uint8_t a = ev == BOARD_BUTTON_LONG ? settings_get()->boot_long : settings_get()->boot_double;
+        if (a < BOOT_ACTION_CNT && BOOT_ACTIONS[a].fn) {
+            quick_menu_close();
+            BOOT_ACTIONS[a].fn();
+        }
+        lvgl_port_unlock();
+        return;
     }
     lvgl_port_unlock();
     if (!light) {
@@ -382,6 +416,11 @@ void app_main(void)
     notif_subscribe(on_notif);
     launcher_start();
     settings_subscribe(on_settings);
+    for (size_t i = 0; i < BOOT_ACTION_CNT; i++) {
+        s_boot_names[i] = BOOT_ACTIONS[i].name;
+    }
+    settings_app_set_boot_actions(s_boot_names, BOOT_ACTION_CNT);
+    apply_boot_gestures(settings_get());
     ESP_ERROR_CHECK(board_button_init(on_button));
     gadgetbridge_init();                        /* BLE: phone via Gadgetbridge */
     static const alert_hooks_t alert_hooks = {.sound = gadgetbridge_find_phone, .missed = alert_missed};

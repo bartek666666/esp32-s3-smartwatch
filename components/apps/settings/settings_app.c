@@ -159,10 +159,25 @@ static lv_obj_t *stepper_row(lv_obj_t *list, const char *title, field_t f)
 
 /* ---------- tap-to-cycle rows ---------- */
 
-typedef enum { T_FACE, T_NIGHT, T_TIMEOUT, T_COLOR_MAIN, T_COLOR_SEC, T_COLOR_RESET, T_CNT } toggle_t;
+typedef enum {
+    T_FACE, T_NIGHT, T_TIMEOUT, T_BOOT_LONG, T_BOOT_DOUBLE, T_COLOR_MAIN, T_COLOR_SEC, T_COLOR_RESET, T_CNT
+} toggle_t;
 
 static lv_obj_t *s_toggle_vals[T_CNT];
 static const uint8_t TIMEOUTS[] = {15, 30, 60, 0};
+static const char *const *s_boot_names;
+static int s_boot_cnt;
+
+void settings_app_set_boot_actions(const char *const *names, int count)
+{
+    s_boot_names = names;
+    s_boot_cnt = count;
+}
+
+static const char *boot_name(uint8_t i)
+{
+    return i < s_boot_cnt ? s_boot_names[i] : "-";
+}
 
 static int preset_index(uint32_t c)
 {
@@ -184,6 +199,8 @@ static void refresh_toggles(void)
     } else {
         lv_label_set_text(s_toggle_vals[T_TIMEOUT], "NIGDY");
     }
+    lv_label_set_text(s_toggle_vals[T_BOOT_LONG], boot_name(s->boot_long));
+    lv_label_set_text(s_toggle_vals[T_BOOT_DOUBLE], boot_name(s->boot_double));
     lv_label_set_text_fmt(s_toggle_vals[T_COLOR_MAIN], "#%06lX", (unsigned long)s->color_main);
     lv_obj_set_style_text_color(s_toggle_vals[T_COLOR_MAIN], lv_color_hex(s->color_main), 0);
     lv_label_set_text_fmt(s_toggle_vals[T_COLOR_SEC], "#%06lX", (unsigned long)s->color_secondary);
@@ -204,6 +221,8 @@ static void toggle_apply(settings_t *s, void *ctx)
         s->screen_timeout = TIMEOUTS[(i + 1) % sizeof(TIMEOUTS)];
         break;
     }
+    case T_BOOT_LONG: s->boot_long = s_boot_cnt ? (s->boot_long + 1) % s_boot_cnt : 0; break;
+    case T_BOOT_DOUBLE: s->boot_double = s_boot_cnt ? (s->boot_double + 1) % s_boot_cnt : 0; break;
     case T_CNT: break;
     case T_COLOR_MAIN: s->color_main = ui_color_presets[(preset_index(s->color_main) + 1) % 16]; break;
     case T_COLOR_SEC: s->color_secondary = ui_color_presets[(preset_index(s->color_secondary) + 1) % 16]; break;
@@ -291,6 +310,8 @@ static void settings_create(lv_obj_t *root)
     brightness_row(list);
     toggle_row(list, "TRYB NOCNY", T_NIGHT);
     toggle_row(list, "WYGASZANIE", T_TIMEOUT);
+    toggle_row(list, "BOOT DŁUGIE", T_BOOT_LONG);
+    toggle_row(list, "BOOT PODWÓJNE", T_BOOT_DOUBLE);
     s_time_vals[F_HOUR] = stepper_row(list, "GODZINA", F_HOUR);
     s_time_vals[F_MIN] = stepper_row(list, "MINUTA", F_MIN);
     s_time_vals[F_DAY] = stepper_row(list, "DZIEŃ", F_DAY);

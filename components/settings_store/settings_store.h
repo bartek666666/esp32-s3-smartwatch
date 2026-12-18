@@ -19,6 +19,12 @@ typedef struct {
     uint32_t color_secondary;
     /* v2 - append only: older blobs are shorter and keep the defaults of new fields */
     uint8_t screen_timeout;     /* seconds without touch before the screen goes dark, 0 = never */
+    /* v3 */
+    uint8_t boot_long;          /* BOOT long press action (index in the app's action table, 0 = none) */
+    uint8_t boot_double;        /* BOOT double press action */
+    uint8_t raise_wake;         /* wake the screen when the wrist is raised */
+    uint8_t aod;                /* always-on display instead of a dark screen */
+    uint16_t step_goal;         /* daily steps */
 } settings_t;
 
 #define SETTINGS_FACE_SUN24     0

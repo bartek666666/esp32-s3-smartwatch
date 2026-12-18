@@ -7,7 +7,7 @@
 #include "nvs.h"
 #include "esp_log.h"
 
-#define SETTINGS_VERSION    2
+#define SETTINGS_VERSION    3
 #define SETTINGS_V1_SIZE    offsetof(settings_t, screen_timeout)
 #define NVS_NS              "watch"
 #define NVS_KEY             "cfg"
@@ -33,6 +33,11 @@ static void set_defaults(settings_t *s)
         .color_main = 0xFF4D4D,
         .color_secondary = 0x5CF2E6,
         .screen_timeout = 30,
+        .boot_long = 1,         /* flashlight (main.c action table) */
+        .boot_double = 0,
+        .raise_wake = 1,
+        .aod = 0,
+        .step_goal = 8000,
     };
 }
 
@@ -88,6 +93,14 @@ esp_err_t settings_init(void)
         size_t len = sizeof(loaded);
         if (nvs_get_blob(h, NVS_KEY, &loaded, &len) == ESP_OK && len >= SETTINGS_V1_SIZE && len <= sizeof(loaded) &&
             loaded.version >= 1 && loaded.version <= SETTINGS_VERSION) {
+            if (loaded.version < 3) {
+                /* a v2 blob ends with padding over the first v3 bytes: take the v3 defaults */
+                loaded.boot_long = s_cfg.boot_long;
+                loaded.boot_double = s_cfg.boot_double;
+                loaded.raise_wake = s_cfg.raise_wake;
+                loaded.aod = s_cfg.aod;
+                loaded.step_goal = s_cfg.step_goal;
+            }
             if (loaded.version != SETTINGS_VERSION) {
                 ESP_LOGI(TAG, "Migracja ustawień v%u -> v%u", loaded.version, SETTINGS_VERSION);
                 loaded.version = SETTINGS_VERSION;
