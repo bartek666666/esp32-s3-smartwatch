@@ -38,7 +38,8 @@ lv_obj_t *ring_picker_create(lv_obj_t *parent, int32_t size, int max, ring_picke
     lv_obj_set_style_arc_rounded(arc, false, LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(arc, ui_pal.secondary, LV_PART_KNOB);
     lv_obj_set_style_pad_all(arc, 4, LV_PART_KNOB);
-    lv_obj_remove_flag(arc, LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_set_scroll_chain(arc, false);
+    lv_obj_set_gesture_bubble(arc, false);
     lv_obj_add_event_cb(arc, changed_cb, LV_EVENT_VALUE_CHANGED, p);
     lv_obj_add_event_cb(arc, delete_cb, LV_EVENT_DELETE, p);
     return arc;
@@ -58,10 +59,10 @@ int ring_picker_get(lv_obj_t *ring)
 void ring_picker_set_enabled(lv_obj_t *ring, bool enabled)
 {
     if (enabled) {
-        lv_obj_add_flag(ring, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(ring, true);
         lv_obj_set_style_opa(ring, LV_OPA_COVER, LV_PART_KNOB);
     } else {
-        lv_obj_remove_flag(ring, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(ring, false);
         lv_obj_set_style_opa(ring, LV_OPA_TRANSP, LV_PART_KNOB);
     }
 }

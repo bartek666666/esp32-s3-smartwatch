@@ -67,9 +67,9 @@ static void show(void)
         ring_picker_set(s_ring, total ? (int)(l * (PROGRESS_STEPS - 1) / total) : 0, PROGRESS_STEPS);
     }
     if (editing) {
-        lv_obj_remove_flag(s_quick, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_quick, false);
     } else {
-        lv_obj_add_flag(s_quick, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_quick, true);
     }
     lv_label_set_text(lv_obj_get_child(s_btn_start, 0), s_running ? TR("STOP", "STOP") : TR("START", "START"));
     tool_view_set_status(s_running ? TR("ODLICZA", "COUNTING") : s_left_us ? TR("PAUZA", "PAUSED") : TR("USTAW CZAS", "SET TIME"));
@@ -142,7 +142,7 @@ static lv_obj_t *clickable_label(lv_obj_t *parent, const lv_font_t *font, const 
                                  void *user)
 {
     lv_obj_t *l = ui_theme_label(parent, font, ui_pal.main, text);
-    lv_obj_add_flag(l, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(l, true);
     lv_obj_set_ext_click_area(l, 10);
     lv_obj_add_event_cb(l, cb, LV_EVENT_CLICKED, user);
     return l;

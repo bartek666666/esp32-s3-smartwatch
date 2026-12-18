@@ -157,9 +157,15 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     }
 }
 
-/* Driver up for one job; caller holds the mutex */
+static volatile bool s_airplane;
+
+/* Driver up for one job; caller holds the mutex. Every WiFi job passes here: airplane mode stops it. */
 static esp_err_t driver_up(void)
 {
+    if (s_airplane) {
+        ESP_LOGW(TAG, "tryb samolotowy: WiFi zablokowane");
+        return ESP_ERR_INVALID_STATE;
+    }
     const wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     esp_err_t err = esp_wifi_init(&cfg);
     if (err == ESP_OK) {
@@ -483,7 +489,9 @@ static void ntp_task(void *arg)
 {
     for (;;) {
         TickType_t next = pdMS_TO_TICKS(NTP_PERIOD_MS);
-        if (wifi_link_known_count() > 0 && wifi_link_ntp_sync() != ESP_OK) {
+        if (s_airplane) {
+            next = pdMS_TO_TICKS(NTP_RETRY_MS);         /* try again after airplane mode */
+        } else if (wifi_link_known_count() > 0 && wifi_link_ntp_sync() != ESP_OK) {
             next = pdMS_TO_TICKS(NTP_RETRY_MS);
         }
         vTaskDelay(next);
@@ -557,4 +565,9 @@ void wifi_link_init(void)
         .func = cmd_wifi,
     };
     cli_register(&cmd);
+}
+
+void wifi_link_set_airplane(bool on)
+{
+    s_airplane = on;
 }

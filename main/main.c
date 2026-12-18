@@ -28,6 +28,7 @@
 #include "wifi_tools.h"
 #include "ble_tools.h"
 #include "ble_decode.h"
+#include "ble_link.h"
 #include "lan_tools.h"
 #include "hid_remote.h"
 #include "chrono.h"
@@ -79,6 +80,11 @@ static void on_settings(const settings_t *s)
     }
     if (s->face != s_applied.face) {
         launcher_set_home(face_app(s->face));
+    }
+    if (s->airplane != s_applied.airplane) {
+        wifi_link_set_airplane(s->airplane);
+        ble_link_set_airplane(s->airplane);
+        tool_view_close();
     }
     if (s->lang != s_applied.lang) {
         ui_theme_set_lang(s->lang);
@@ -159,20 +165,44 @@ static void act_settings(void)
     launcher_show(&settings_app);
 }
 
-static void toggle_face(settings_t *s, void *ctx)
+/* Airplane mode: radio off (BLE + WiFi), applied in on_settings() */
+static void toggle_airplane(settings_t *s, void *ctx)
 {
-    s->face = s->face == SETTINGS_FACE_DIGITAL ? SETTINGS_FACE_SUN24 : SETTINGS_FACE_DIGITAL;
+    s->airplane = !s->airplane;
 }
 
-static void act_face(void)
+static void act_airplane(void)
 {
-    settings_update(toggle_face, NULL);
+    settings_update(toggle_airplane, NULL);
 }
 
-static const char *val_face(void)
+static bool is_airplane(void)
 {
-    return settings_get()->face == SETTINGS_FACE_DIGITAL ? TR("CYFROWA", "DIGITAL") : "24H";
+    return settings_get()->airplane;
 }
+
+/* Radio tools in airplane mode: a short message instead of the tool */
+static bool radio_blocked(void)
+{
+    if (!settings_get()->airplane) {
+        return false;
+    }
+    lv_obj_t *c = tool_view_open_custom(TR("TRYB SAMOLOTOWY", "AIRPLANE MODE"), NULL);
+    lv_obj_t *l = ui_theme_label(c, &font_hud_24, ui_pal.main,
+                                 TR("RADIO WYŁĄCZONE\n\nWiFi i Bluetooth wrócą\npo wyłączeniu trybu\nsamolotowego (menu: SAMOLOT)",
+                                    "RADIO OFF\n\nWiFi and Bluetooth return\nwhen airplane mode is off\n(menu: FLIGHT)"));
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_center(l);
+    return true;
+}
+
+#define RADIO_TOOL(name, fn) \
+    static void name(void)   \
+    {                        \
+        if (!radio_blocked()) { \
+            fn();            \
+        }                    \
+    }
 
 static void toggle_night(settings_t *s, void *ctx)
 {
@@ -214,27 +244,36 @@ static const char *val_brightness(void)
     return buf;
 }
 
+RADIO_TOOL(r_wifi_scan, act_wifi_scan)
+RADIO_TOOL(r_channels, channels_open)
+RADIO_TOOL(r_probe, probe_open)
+RADIO_TOOL(r_attacks, attacks_open)
+RADIO_TOOL(r_ble_scan, act_ble_scan)
+RADIO_TOOL(r_trackers, trackers_open)
+RADIO_TOOL(r_pilot, hid_remote_open)
+RADIO_TOOL(r_lan, lan_scan_open)
+
 /* Tool folders (stage 5); empty slots are filled step by step */
 static const quick_menu_item_t s_menu_wifi[QUICK_MENU_SEGMENTS] = {
-    {.label = "SKAN", .label_en = "SCAN", .action = act_wifi_scan},
-    {.label = "KANAŁY", .label_en = "CHANNELS", .action = channels_open},
-    {.label = "PROBE", .label_en = "PROBE", .action = probe_open},
-    {.label = "ATAKI", .label_en = "ATTACKS", .action = attacks_open},
+    {.label = "SKAN", .label_en = "SCAN", .action = r_wifi_scan},
+    {.label = "KANAŁY", .label_en = "CHANNELS", .action = r_channels},
+    {.label = "PROBE", .label_en = "PROBE", .action = r_probe},
+    {.label = "ATAKI", .label_en = "ATTACKS", .action = r_attacks},
     {.label = NULL},
     {.label = NULL},
 };
 
 static const quick_menu_item_t s_menu_ble[QUICK_MENU_SEGMENTS] = {
-    {.label = "SKAN", .label_en = "SCAN", .action = act_ble_scan},
-    {.label = "TRACKERY", .label_en = "TRACKERS", .action = trackers_open},
-    {.label = "PILOT", .label_en = "REMOTE", .action = hid_remote_open},
+    {.label = "SKAN", .label_en = "SCAN", .action = r_ble_scan},
+    {.label = "TRACKERY", .label_en = "TRACKERS", .action = r_trackers},
+    {.label = "PILOT", .label_en = "REMOTE", .action = r_pilot},
     {.label = NULL},
     {.label = NULL},
     {.label = NULL},
 };
 
 static const quick_menu_item_t s_menu_net[QUICK_MENU_SEGMENTS] = {
-    {.label = "LAN SKAN", .label_en = "LAN SCAN", .action = lan_scan_open},
+    {.label = "LAN SKAN", .label_en = "LAN SCAN", .action = r_lan},
     {.label = NULL},
     {.label = NULL},
     {.label = NULL},
@@ -272,7 +311,7 @@ static const quick_menu_item_t s_menu_apps[QUICK_MENU_SEGMENTS] = {
 /* clockwise from 9 o'clock: APLIKACJE, TARCZA (top), USTAWIENIA | JASNOŚĆ, LATARKA (bottom), NOC */
 static const quick_menu_item_t s_menu[QUICK_MENU_SEGMENTS] = {
     {.label = "APLIKACJE", .label_en = "APPS", .submenu = s_menu_apps},
-    {.label = "TARCZA", .label_en = "FACE", .action = act_face, .value = val_face},
+    {.label = "SAMOLOT", .label_en = "FLIGHT", .action = act_airplane, .is_on = is_airplane},
     {.label = "USTAWIENIA", .label_en = "SETTINGS", .action = act_settings},
     {.label = "JASNOŚĆ", .label_en = "BRIGHTNESS", .action = act_brightness, .is_on = is_bright, .value = val_brightness},
     {.label = "LATARKA", .label_en = "TORCH", .action = act_flashlight},
@@ -323,10 +362,11 @@ static const struct {
     void (*fn)(void);
 } BOOT_ACTIONS[] = {
     {"BRAK", "NONE", NULL}, {"LATARKA", "TORCH", act_flashlight}, {"STOPER", "STOPWATCH", stopwatch_open},
-    {"MINUTNIK", "TIMER", timer_open}, {"BUDZIK", "ALARM", alarm_app_open}, {"PILOT", "REMOTE", hid_remote_open},
-    {"MUZYKA", "MUSIC", act_music}, {"SKAN WIFI", "WIFI SCAN", act_wifi_scan}, {"SKAN BLE", "BLE SCAN", act_ble_scan},
-    {"LAN SKAN", "LAN SCAN", lan_scan_open}, {"TRACKERY", "TRACKERS", trackers_open},
+    {"MINUTNIK", "TIMER", timer_open}, {"BUDZIK", "ALARM", alarm_app_open}, {"PILOT", "REMOTE", r_pilot},
+    {"MUZYKA", "MUSIC", act_music}, {"SKAN WIFI", "WIFI SCAN", r_wifi_scan}, {"SKAN BLE", "BLE SCAN", r_ble_scan},
+    {"LAN SKAN", "LAN SCAN", r_lan}, {"TRACKERY", "TRACKERS", r_trackers},
     {"PLIKI SD", "SD FILES", act_files}, {"KROKI", "STEPS", steps_app_open},
+    {"SAMOLOT", "AIRPLANE", act_airplane},
 };
 #define BOOT_ACTION_CNT (sizeof(BOOT_ACTIONS) / sizeof(BOOT_ACTIONS[0]))
 static const char *s_boot_names[BOOT_ACTION_CNT];
@@ -394,6 +434,8 @@ static void cfg_apply(settings_t *s, void *ctx)
         s->night = atoi(c->val1) != 0;
     } else if (strcmp(c->key, "timeout") == 0) {
         s->screen_timeout = atoi(c->val1);
+    } else if (strcmp(c->key, "airplane") == 0) {
+        s->airplane = atoi(c->val1) != 0;
     } else if (strcmp(c->key, "lang") == 0) {
         s->lang = atoi(c->val1) != 0;
     } else if (strcmp(c->key, "face") == 0) {
@@ -563,6 +605,8 @@ void app_main(void)
     settings_subscribe(on_settings);
     apply_boot_gestures(settings_get());
     ESP_ERROR_CHECK(board_button_init(on_button));
+    ble_link_set_airplane(s_applied.airplane);  /* before BLE / WiFi start: nothing goes on air */
+    wifi_link_set_airplane(s_applied.airplane);
     gadgetbridge_init();                        /* BLE: phone via Gadgetbridge */
     static const alert_hooks_t alert_hooks = {.sound = gadgetbridge_find_phone, .missed = alert_missed};
     alert_set_hooks(&alert_hooks);
@@ -575,7 +619,7 @@ void app_main(void)
 
     static const esp_console_cmd_t bench = {.command = "bench", .help = "Przewijanie karuzeli (pomiar FPS)", .func = cmd_bench};
     cli_register(&bench);
-    static const esp_console_cmd_t cfg = {.command = "cfg", .help = "Ustawienia: cfg [bright N|night 0/1|timeout S|face N|lang 0/1|color RRGGBB RRGGBB|loc LAT LON]", .func = cmd_cfg};
+    static const esp_console_cmd_t cfg = {.command = "cfg", .help = "Ustawienia: cfg [bright N|night 0/1|timeout S|face N|lang 0/1|airplane 0/1|color RRGGBB RRGGBB|loc LAT LON]", .func = cmd_cfg};
     cli_register(&cfg);
     static const esp_console_cmd_t bat = {.command = "bat", .help = "Napięcie baterii", .func = cmd_bat};
     cli_register(&bat);

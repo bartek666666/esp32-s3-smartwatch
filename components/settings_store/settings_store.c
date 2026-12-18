@@ -7,7 +7,7 @@
 #include "nvs.h"
 #include "esp_log.h"
 
-#define SETTINGS_VERSION    4
+#define SETTINGS_VERSION    5
 #define SETTINGS_V1_SIZE    offsetof(settings_t, screen_timeout)
 #define NVS_NS              "watch"
 #define NVS_KEY             "cfg"
@@ -39,6 +39,7 @@ static void set_defaults(settings_t *s)
         .aod = 0,
         .step_goal = 8000,
         .lang = 0,
+        .airplane = 0,
     };
 }
 
@@ -101,6 +102,9 @@ esp_err_t settings_init(void)
                 loaded.raise_wake = s_cfg.raise_wake;
                 loaded.aod = s_cfg.aod;
                 loaded.step_goal = s_cfg.step_goal;
+            }
+            if (loaded.version < 5) {
+                loaded.airplane = s_cfg.airplane;
             }
             if (loaded.version < 4) {
                 loaded.lang = s_cfg.lang;       /* v3 blob padding covers the v4 byte */

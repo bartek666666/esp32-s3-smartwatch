@@ -27,6 +27,8 @@ typedef struct {
     uint16_t step_goal;         /* daily steps */
     /* v4 */
     uint8_t lang;               /* 0 = Polish, 1 = English */
+    /* v5 */
+    uint8_t airplane;           /* airplane mode: no BLE, no WiFi */
 } settings_t;
 
 #define SETTINGS_FACE_SUN24     0

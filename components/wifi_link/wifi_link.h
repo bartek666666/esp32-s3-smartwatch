@@ -54,5 +54,8 @@ esp_err_t wifi_link_sta_start(const char *ssid, wifi_link_sta_cb_t cb);
 void wifi_link_sta_stop(void);
 struct esp_netif_obj *wifi_link_netif(void);    /* the STA netif (IP info, lwIP netif) */
 
+/* Airplane mode: every job (NTP, scans, sessions) fails with ESP_ERR_INVALID_STATE, the radio stays off. */
+void wifi_link_set_airplane(bool on);
+
 /* Active scan, blocking (~2-3 s). *count: in = capacity, out = found (sorted by RSSI). */
 esp_err_t wifi_link_scan(wifi_ap_record_t *out, uint16_t *count);

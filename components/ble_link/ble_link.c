@@ -39,6 +39,7 @@ static uint16_t s_tx_handle;
 static volatile uint16_t s_conn_nus = BLE_HS_CONN_HANDLE_NONE;   /* the phone (subscribed to TX) */
 static volatile int s_conn_cnt;
 static bool s_hid_adv;                  /* PILOT open: advertise as a keyboard */
+static volatile bool s_airplane;        /* no advertising, no connections, no scanning */
 static char s_name[32];
 static volatile bool s_tx_subscribed;
 static char *s_line;                    /* PSRAM; touched only in the host task */
@@ -196,7 +197,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
    the PILOT is open; the name goes to the scan response (31 B) */
 static void advertise(void)
 {
-    if (s_conn_cnt >= CONFIG_BT_NIMBLE_MAX_CONNECTIONS || !ble_hs_synced()) {
+    if (s_airplane || s_conn_cnt >= CONFIG_BT_NIMBLE_MAX_CONNECTIONS || !ble_hs_synced()) {
         return;
     }
     static const ble_uuid16_t hid_uuid = BLE_UUID16_INIT(0x1812);
@@ -413,8 +414,8 @@ static esp_err_t scan_apply(void)
     }
     portEXIT_CRITICAL(&s_scan_lock);
     ble_gap_disc_cancel();
-    if (!any) {
-        return ESP_OK;
+    if (!any || s_airplane) {
+        return ESP_OK;                  /* airplane mode keeps the subscribers for later */
     }
     const struct ble_gap_disc_params p = {
         .itvl = BLE_GAP_SCAN_ITVL_MS(100),
@@ -534,4 +535,24 @@ esp_err_t ble_link_send(const char *data, size_t len)
         len -= n;
     }
     return ESP_OK;
+}
+
+void ble_link_set_airplane(bool on)
+{
+    s_airplane = on;
+    if (!ble_hs_synced()) {
+        return;                         /* on_sync() checks the flag */
+    }
+    if (on) {
+        ble_gap_adv_stop();
+        for (uint16_t h = 0; h < 32; h++) {      /* phone and HID host */
+            struct ble_gap_conn_desc d;
+            if (ble_gap_conn_find(h, &d) == 0) {
+                ble_gap_terminate(h, BLE_ERR_REM_USER_CONN_TERM);
+            }
+        }
+    } else {
+        advertise();
+    }
+    scan_apply();
 }

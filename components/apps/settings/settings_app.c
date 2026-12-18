@@ -161,7 +161,7 @@ static lv_obj_t *stepper_row(lv_obj_t *list, const char *title, field_t f)
 /* ---------- tap-to-cycle rows ---------- */
 
 typedef enum {
-    T_LANG, T_FACE, T_NIGHT, T_TIMEOUT, T_RAISE, T_AOD, T_BOOT_LONG, T_BOOT_DOUBLE, T_COLOR_MAIN, T_COLOR_SEC, T_COLOR_RESET, T_CNT
+    T_LANG, T_AIRPLANE, T_FACE, T_NIGHT, T_TIMEOUT, T_RAISE, T_AOD, T_BOOT_LONG, T_BOOT_DOUBLE, T_COLOR_MAIN, T_COLOR_SEC, T_COLOR_RESET, T_CNT
 } toggle_t;
 
 static lv_obj_t *s_toggle_vals[T_CNT];
@@ -201,6 +201,7 @@ static void refresh_toggles(void)
         lv_label_set_text(s_toggle_vals[T_TIMEOUT], TR("NIGDY", "NEVER"));
     }
     lv_label_set_text(s_toggle_vals[T_LANG], s->lang ? "ENGLISH" : "POLSKI");
+    lv_label_set_text(s_toggle_vals[T_AIRPLANE], s->airplane ? TR("WŁ.", "ON") : TR("WYŁ.", "OFF"));
     lv_label_set_text(s_toggle_vals[T_RAISE], s->raise_wake ? TR("WŁ.", "ON") : TR("WYŁ.", "OFF"));
     lv_label_set_text(s_toggle_vals[T_AOD], s->aod ? TR("WŁ.", "ON") : TR("WYŁ.", "OFF"));
     lv_label_set_text(s_toggle_vals[T_BOOT_LONG], boot_name(s->boot_long));
@@ -227,6 +228,7 @@ static void toggle_apply(settings_t *s, void *ctx)
     }
     case T_RAISE: s->raise_wake = !s->raise_wake; break;
     case T_LANG: s->lang = !s->lang; break;
+    case T_AIRPLANE: s->airplane = !s->airplane; break;
     case T_AOD: s->aod = !s->aod; break;
     case T_BOOT_LONG: s->boot_long = s_boot_cnt ? (s->boot_long + 1) % s_boot_cnt : 0; break;
     case T_BOOT_DOUBLE: s->boot_double = s_boot_cnt ? (s->boot_double + 1) % s_boot_cnt : 0; break;
@@ -366,6 +368,7 @@ static void settings_create(lv_obj_t *root)
 
     toggle_row(list, TR("JĘZYK", "LANGUAGE"), T_LANG);
 
+    toggle_row(list, TR("TRYB SAMOLOTOWY", "AIRPLANE MODE"), T_AIRPLANE);
     toggle_row(list, TR("TARCZA", "FACE"), T_FACE);
     brightness_row(list);
     toggle_row(list, TR("TRYB NOCNY", "NIGHT MODE"), T_NIGHT);

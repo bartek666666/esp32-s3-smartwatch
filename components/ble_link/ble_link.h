@@ -54,6 +54,9 @@ void ble_link_scan_unsubscribe(ble_link_adv_cb_t cb);
 esp_err_t ble_link_scan_start(ble_link_adv_cb_t cb);
 void ble_link_scan_stop(ble_link_adv_cb_t cb);
 
+/* Airplane mode: stop advertising, drop every connection, pause scanning (subscribers stay); off = back. */
+void ble_link_set_airplane(bool on);
+
 /* Sends raw bytes as TX notifications in MTU-sized chunks. Any task except the NimBLE host. */
 esp_err_t ble_link_send(const char *data, size_t len);
 

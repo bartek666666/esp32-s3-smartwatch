@@ -67,7 +67,7 @@ static void aod_show(void)
     lv_obj_set_size(s_aod, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_color(s_aod, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(s_aod, LV_OPA_COVER, 0);
-    lv_obj_remove_flag(s_aod, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(s_aod, false);
     for (int i = 0; i < 4; i++) {                       /* 0, 6, 12, 18 h: very dim reference dots */
         const lv_point_t p = ui_polar(AOD_HAND_R1 + 4, i * 90.0f);
         lv_obj_t *dot = lv_obj_create(s_aod);

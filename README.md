@@ -27,6 +27,7 @@ The UI is bilingual: Polish or English, selectable in the settings (screenshots 
 - Always-on display that shows a single 24 h hand, to avoid burn-in.
 - BOOT long/double-press shortcuts that you choose in the settings.
 - Polish / English UI, switched live in the settings.
+- Airplane mode: one tap in the round menu turns off all radio (BLE and WiFi), and it stays off across reboots.
 
 **Tools** (passive and defensive only)
 - **WiFi:**

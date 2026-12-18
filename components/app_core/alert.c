@@ -97,7 +97,7 @@ void alert_show(const char *title, const char *text, void (*on_snooze)(void))
     lv_obj_set_style_bg_opa(s_root, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(s_root, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_scrollable(s_root, false);
-    lv_obj_add_flag(s_root, LV_OBJ_FLAG_CLICKABLE);         /* nothing below reacts while it rings */
+    lv_obj_set_clickable(s_root, true);         /* nothing below reacts while it rings */
     lv_obj_set_gesture_bubble(s_root, false);
 
     lv_obj_t *t = ui_theme_label(s_root, &font_hud_32, ui_pal.secondary, title);

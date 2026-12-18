@@ -7,6 +7,7 @@
 #include "notif_ui.h"
 #include "notifications.h"
 #include "ble_link.h"
+#include "settings_store.h"
 #include "launcher.h"
 #include "ui_theme.h"
 #include "esp_lvgl_port.h"
@@ -71,7 +72,7 @@ static void card_swipe_cb(lv_event_t *e)
         const int32_t dx = p.x - s_press_x;
         if (!s_swiping && LV_ABS(dx) > SWIPE_SLOP) {
             s_swiping = true;
-            lv_obj_remove_flag(lv_obj_get_parent(c), LV_OBJ_FLAG_SCROLLABLE);   /* no vertical scroll meanwhile */
+            lv_obj_set_scrollable(lv_obj_get_parent(c), false);   /* no vertical scroll meanwhile */
         }
         if (s_swiping) {
             card_translate(c, dx);
@@ -81,7 +82,7 @@ static void card_swipe_cb(lv_event_t *e)
     case LV_EVENT_RELEASED:
     case LV_EVENT_PRESS_LOST:
         if (s_swiping) {
-            lv_obj_add_flag(lv_obj_get_parent(c), LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_set_scrollable(lv_obj_get_parent(c), true);
             const int32_t dx = lv_obj_get_style_translate_x(c, 0);
             if (LV_ABS(dx) > SWIPE_DELETE) {
                 card_slide(c, dx > 0 ? 2 * CARD_W : -2 * CARD_W, card_gone);
@@ -127,7 +128,7 @@ static void card(lv_obj_t *parent, const notif_t *n)
     lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_scrollable(c, false);
     lv_obj_set_user_data(c, (void *)(uintptr_t)n->id);
-    lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(c, true);
     lv_obj_add_event_cb(c, card_swipe_cb, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(c, card_swipe_cb, LV_EVENT_PRESSING, NULL);
     lv_obj_add_event_cb(c, card_swipe_cb, LV_EVENT_RELEASED, NULL);
@@ -288,11 +289,13 @@ void notif_ui_badge_update(lv_obj_t *badge)
 {
     const int unread = notif_unread();
     const bool bt = ble_link_is_connected();
-    lv_obj_set_hidden(badge, unread == 0 && !bt);
+    const bool airplane = settings_get()->airplane;     /* no plane glyph in the fonts: a word */
+    lv_obj_set_hidden(badge, unread == 0 && !bt && !airplane);
+    const char *link = airplane ? TR("SAMOLOT  ", "FLIGHT  ") : bt ? LV_SYMBOL_BLUETOOTH "  " : "";
     if (unread) {
-        lv_label_set_text_fmt(badge, "%s" LV_SYMBOL_ENVELOPE " %d", bt ? LV_SYMBOL_BLUETOOTH "  " : "", unread);
-    } else if (bt) {
-        lv_label_set_text(badge, LV_SYMBOL_BLUETOOTH);
+        lv_label_set_text_fmt(badge, "%s" LV_SYMBOL_ENVELOPE " %d", link, unread);
+    } else {
+        lv_label_set_text(badge, airplane ? TR("SAMOLOT", "FLIGHT") : LV_SYMBOL_BLUETOOTH);
     }
 }
 

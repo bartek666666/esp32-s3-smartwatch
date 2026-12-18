@@ -171,7 +171,7 @@ static void editor_on_close(void)
 static lv_obj_t *tap_label(lv_obj_t *parent, const lv_font_t *font, const char *text, lv_event_cb_t cb, void *user)
 {
     lv_obj_t *l = ui_theme_label(parent, font, ui_pal.main, text);
-    lv_obj_add_flag(l, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_clickable(l, true);
     lv_obj_set_ext_click_area(l, 8);
     lv_obj_add_event_cb(l, cb, LV_EVENT_CLICKED, user);
     return l;
@@ -270,7 +270,7 @@ static void open_list(void)
         lv_obj_align(d, LV_ALIGN_LEFT_MID, 110, 0);
         lv_obj_t *on = ui_theme_label(row, &font_hud_24, col, a.enabled ? TR("WŁ.", "ON") : TR("WYŁ.", "OFF"));
         lv_obj_align(on, LV_ALIGN_RIGHT_MID, -10, 0);
-        lv_obj_add_flag(on, LV_OBJ_FLAG_CLICKABLE);         /* tap = on/off, the rest of the row = edit */
+        lv_obj_set_clickable(on, true);         /* tap = on/off, the rest of the row = edit */
         lv_obj_set_ext_click_area(on, 14);
         lv_obj_add_event_cb(on, toggle_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     }
