@@ -1,6 +1,6 @@
 /*
  * Pull-down panel content: HUD cards, newest first. Tap a card = expand/collapse its text,
- * opening the panel marks everything as read. The store may change from any task (BLE in stage 4),
+ * swipe it sideways = delete it; opening the panel marks everything as read. The store may change from any task (BLE in stage 4),
  * so refreshes are marshalled to the LVGL task with lv_async_call.
  */
 #include <time.h>
@@ -19,6 +19,9 @@
 #define BANNER_Y        52
 #define BANNER_MS       4000
 #define BANNER_ANIM_MS  220
+#define SWIPE_SLOP      12      /* px before a horizontal drag takes over */
+#define SWIPE_DELETE    110     /* px: released further = deleted */
+#define SWIPE_ANIM_MS   160
 
 static lv_obj_t *s_content;
 static bool s_refresh_pending;
@@ -26,8 +29,77 @@ static bool s_banner_pending;
 static lv_obj_t *s_banner;
 static lv_timer_t *s_banner_timer;
 
+/* ---- swipe a card sideways to delete it ---- */
+
+static int32_t s_press_x;
+static bool s_swiping;                  /* the current press became a horizontal drag */
+
+static void card_translate(void *obj, int32_t v)
+{
+    lv_obj_set_style_translate_x(obj, v, 0);
+    lv_obj_set_style_opa(obj, LV_OPA_COVER - LV_MIN(LV_ABS(v), 200) * 200 / 200, 0);
+}
+
+static void card_slide(lv_obj_t *c, int32_t to, lv_anim_completed_cb_t done)
+{
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, c);
+    lv_anim_set_exec_cb(&a, card_translate);
+    lv_anim_set_values(&a, lv_obj_get_style_translate_x(c, 0), to);
+    lv_anim_set_duration(&a, SWIPE_ANIM_MS);
+    lv_anim_set_completed_cb(&a, done);
+    lv_anim_start(&a);
+}
+
+static void card_gone(lv_anim_t *a)
+{
+    notif_delete((uint32_t)(uintptr_t)lv_obj_get_user_data(a->var));   /* the store refreshes the list */
+}
+
+static void card_swipe_cb(lv_event_t *e)
+{
+    lv_obj_t *c = lv_event_get_current_target_obj(e);
+    lv_point_t p;
+    lv_indev_get_point(lv_indev_active(), &p);
+    switch (lv_event_get_code(e)) {
+    case LV_EVENT_PRESSED:
+        s_press_x = p.x;
+        s_swiping = false;
+        break;
+    case LV_EVENT_PRESSING: {
+        const int32_t dx = p.x - s_press_x;
+        if (!s_swiping && LV_ABS(dx) > SWIPE_SLOP) {
+            s_swiping = true;
+            lv_obj_remove_flag(lv_obj_get_parent(c), LV_OBJ_FLAG_SCROLLABLE);   /* no vertical scroll meanwhile */
+        }
+        if (s_swiping) {
+            card_translate(c, dx);
+        }
+        break;
+    }
+    case LV_EVENT_RELEASED:
+    case LV_EVENT_PRESS_LOST:
+        if (s_swiping) {
+            lv_obj_add_flag(lv_obj_get_parent(c), LV_OBJ_FLAG_SCROLLABLE);
+            const int32_t dx = lv_obj_get_style_translate_x(c, 0);
+            if (LV_ABS(dx) > SWIPE_DELETE) {
+                card_slide(c, dx > 0 ? 2 * CARD_W : -2 * CARD_W, card_gone);
+            } else {
+                card_slide(c, 0, NULL);
+            }
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 static void card_click_cb(lv_event_t *e)
 {
+    if (s_swiping) {
+        return;                         /* the release of a swipe is not a tap */
+    }
     lv_obj_t *text = lv_event_get_user_data(e);
     const bool collapsed = lv_label_get_long_mode(text) == LV_LABEL_LONG_MODE_DOTS;
     const int32_t line_h = lv_font_get_line_height(&font_hud_18);
@@ -54,6 +126,12 @@ static void card(lv_obj_t *parent, const notif_t *n)
     lv_obj_set_style_border_side(c, n->read ? LV_BORDER_SIDE_LEFT : LV_BORDER_SIDE_FULL, 0);
     lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_scrollable(c, false);
+    lv_obj_set_user_data(c, (void *)(uintptr_t)n->id);
+    lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(c, card_swipe_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(c, card_swipe_cb, LV_EVENT_PRESSING, NULL);
+    lv_obj_add_event_cb(c, card_swipe_cb, LV_EVENT_RELEASED, NULL);
+    lv_obj_add_event_cb(c, card_swipe_cb, LV_EVENT_PRESS_LOST, NULL);
 
     char when[8] = "--:--";
     if (n->timestamp > EPOCH_2024) {
