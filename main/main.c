@@ -38,6 +38,8 @@
 #include "freertos/task.h"
 #include "esp_lvgl_port.h"
 #include <stdio.h>
+#include <strings.h>
+#include "mbedtls/base64.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -404,6 +406,92 @@ static int cmd_bat(int argc, char **argv)
     return 0;
 }
 
+/* open NAME (a BOOT action, e.g. "open skan wifi") | open home | open tile N | open menu | open panel */
+static int cmd_open(int argc, char **argv)
+{
+    char name[32] = "";
+    for (int i = 1; i < argc; i++) {
+        if (i > 1) {
+            strlcat(name, " ", sizeof(name));
+        }
+        strlcat(name, argv[i], sizeof(name));
+    }
+    if (strcasecmp(name, "home") == 0) {
+        launcher_home();
+        return 0;
+    }
+    if (strncasecmp(name, "tile ", 5) == 0) {
+        launcher_scroll_to(atoi(name + 5));
+        return 0;
+    }
+    lvgl_port_lock(0);
+    if (strcasecmp(name, "menu") == 0) {
+        quick_menu_open();
+    } else if (strcasecmp(name, "panel") == 0) {
+        launcher_open_panel();
+    } else {
+        size_t i = 0;
+        while (i < BOOT_ACTION_CNT && strcasecmp(BOOT_ACTIONS[i].name, name) != 0) {
+            i++;
+        }
+        if (i < BOOT_ACTION_CNT && BOOT_ACTIONS[i].fn) {
+            BOOT_ACTIONS[i].fn();
+        } else {
+            printf("nieznane: %s\n", name);
+        }
+    }
+    lvgl_port_unlock();
+    return 0;
+}
+
+/* shot NAME: the screen + lv_layer_top as RGB888, base64 between "SHOT NAME W H" and "SHOTEND"
+   (tools/shot.py turns it into a PNG) */
+static int cmd_shot(int argc, char **argv)
+{
+    lvgl_port_lock(0);
+    lv_draw_buf_t *scr = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_ARGB8888);
+    lv_draw_buf_t *top = lv_snapshot_take(lv_layer_top(), LV_COLOR_FORMAT_ARGB8888);
+    lvgl_port_unlock();
+    if (!scr || !top) {
+        printf("snapshot: brak pamięci\n");
+        goto out;
+    }
+    const uint32_t w = scr->header.w, h = scr->header.h;
+    printf("SHOT %s %lu %lu\n", argc > 1 ? argv[1] : "shot", (unsigned long)w, (unsigned long)h);
+    uint8_t rgb[48];
+    unsigned char line[72];
+    size_t n = 0;
+    for (uint32_t y = 0; y < h; y++) {
+        const uint8_t *a = scr->data + y * scr->header.stride;
+        const uint8_t *b = top->data + y * top->header.stride;
+        for (uint32_t x = 0; x < w; x++, a += 4, b += 4) {
+            for (int c = 2; c >= 0; c--) {              /* ARGB8888 in memory: B G R A */
+                rgb[n++] = (uint8_t)((b[c] * b[3] + a[c] * (255 - b[3])) / 255);
+            }
+            if (n == sizeof(rgb)) {
+                size_t olen;
+                mbedtls_base64_encode(line, sizeof(line), &olen, rgb, n);
+                printf("%.*s\n", (int)olen, line);
+                n = 0;
+            }
+        }
+    }
+    if (n) {
+        size_t olen;
+        mbedtls_base64_encode(line, sizeof(line), &olen, rgb, n);
+        printf("%.*s\n", (int)olen, line);
+    }
+    printf("SHOTEND\n");
+out:
+    if (scr) {
+        lv_draw_buf_destroy(scr);
+    }
+    if (top) {
+        lv_draw_buf_destroy(top);
+    }
+    return 0;
+}
+
 void app_main(void)
 {
     settings_init();
@@ -450,5 +538,9 @@ void app_main(void)
     cli_register(&cfg);
     static const esp_console_cmd_t bat = {.command = "bat", .help = "Napięcie baterii", .func = cmd_bat};
     cli_register(&bat);
+    static const esp_console_cmd_t open = {.command = "open", .help = "Otwórz: open NAZWA|home|tile N|menu|panel", .func = cmd_open};
+    cli_register(&open);
+    static const esp_console_cmd_t shot = {.command = "shot", .help = "Zrzut ekranu (tools/shot.py)", .func = cmd_shot};
+    cli_register(&shot);
     ESP_ERROR_CHECK(cli_start());
 }

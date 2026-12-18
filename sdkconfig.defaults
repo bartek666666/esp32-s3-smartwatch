@@ -66,3 +66,6 @@ CONFIG_TINYUSB_MSC_ENABLED=y
 
 # PENDRIVE through a powered hub
 CONFIG_USB_HOST_HUBS_SUPPORTED=y
+
+# screenshots over the console (shot)
+CONFIG_LV_USE_SNAPSHOT=y
