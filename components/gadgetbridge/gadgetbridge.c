@@ -29,6 +29,7 @@ typedef enum {
     EV_CONNECTED,
     EV_DISCONNECTED,
     EV_MUSIC,
+    EV_FIND_PHONE,
 } ev_kind_t;
 
 typedef struct {
@@ -36,6 +37,7 @@ typedef struct {
     char *line;                         /* EV_LINE: heap copy, freed by the task */
     size_t len;
     music_cmd_t cmd;                    /* EV_MUSIC */
+    bool on;                            /* EV_FIND_PHONE */
 } ev_t;
 
 static QueueHandle_t s_queue;
@@ -214,6 +216,9 @@ static void gb_task(void *arg)
         case EV_MUSIC:
             send_music(ev.cmd);
             break;
+        case EV_FIND_PHONE:
+            send_json(ev.on ? "{\"t\":\"findPhone\",\"n\":true}" : "{\"t\":\"findPhone\",\"n\":false}");
+            break;
         }
     }
 }
@@ -243,6 +248,12 @@ static void on_conn(bool connected)
 static void music_backend(music_cmd_t cmd)
 {
     const ev_t ev = {.kind = EV_MUSIC, .cmd = cmd};
+    xQueueSend(s_queue, &ev, 0);
+}
+
+void gadgetbridge_find_phone(bool ring)
+{
+    const ev_t ev = {.kind = EV_FIND_PHONE, .on = ring};
     xQueueSend(s_queue, &ev, 0);
 }
 

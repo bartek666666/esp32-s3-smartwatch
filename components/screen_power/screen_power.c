@@ -10,7 +10,7 @@
 static const char *TAG = "screen";
 static bool s_on = true;
 static bool s_flashlight;
-static bool s_hold;            /* a tool view is open */
+static int s_hold;             /* open tool views / alerts keeping the screen on */
 static lv_obj_t *s_blocker;     /* swallows the touch that wakes the screen */
 
 static void apply_locked(void)
@@ -98,7 +98,11 @@ void screen_power_set_flashlight(bool on)
 void screen_power_hold(bool on)
 {
     lvgl_port_lock(0);
-    s_hold = on;
+    if (on) {
+        s_hold++;
+    } else if (s_hold > 0) {
+        s_hold--;
+    }
     lv_display_trigger_activity(lv_display_get_default());     /* the timeout restarts when the tool closes */
     lvgl_port_unlock();
 }

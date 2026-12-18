@@ -14,3 +14,6 @@ bool gadgetbridge_connected(void);
 
 /* Unix time of the last time sync from the phone; 0 = none */
 int64_t gadgetbridge_last_time_sync(void);
+
+/* Phone rings like "find my phone" until called with false (alarms: the watch has no buzzer). Any task. */
+void gadgetbridge_find_phone(bool ring);

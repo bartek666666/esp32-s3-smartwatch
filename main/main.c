@@ -28,6 +28,8 @@
 #include "ble_tools.h"
 #include "lan_tools.h"
 #include "hid_remote.h"
+#include "chrono.h"
+#include "alert.h"
 #include "usb_modes.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -217,10 +219,10 @@ static const quick_menu_item_t s_menu_net[QUICK_MENU_SEGMENTS] = {
 };
 
 static const quick_menu_item_t s_menu_tools[QUICK_MENU_SEGMENTS] = {
+    {.label = "STOPER", .action = stopwatch_open},
+    {.label = "MINUTNIK", .action = timer_open},
     {.label = "PLIKI SD", .action = act_files},
     {.label = "DYSK USB", .action = act_usb_disk},
-    {.label = NULL},
-    {.label = NULL},
     {.label = NULL},
     {.label = NULL},
 };
@@ -250,6 +252,12 @@ static void on_notif(notif_event_t ev, uint32_t id)
     if (ev == NOTIF_EV_ADDED) {
         screen_power_wake();
     }
+}
+
+/* Alarm nobody answered: leave a trace in the notifications */
+static void alert_missed(const char *title)
+{
+    notif_add(NOTIF_TYPE_OTHER, "Zegarek", "Przegapiony alarm", title);
 }
 
 /* BOOT: wake only if dark; else flashlight off, otherwise menu / panel / home (launcher_home) */
@@ -352,6 +360,8 @@ void app_main(void)
     settings_subscribe(on_settings);
     ESP_ERROR_CHECK(board_button_init(on_button));
     gadgetbridge_init();                        /* BLE: phone via Gadgetbridge */
+    static const alert_hooks_t alert_hooks = {.sound = gadgetbridge_find_phone, .missed = alert_missed};
+    alert_set_hooks(&alert_hooks);
     trackers_init();                            /* optional background tracker detector */
     wifi_link_init();                           /* WiFi on demand: NTP once a day */
 
