@@ -60,6 +60,35 @@ The UI is bilingual: Polish or English, selectable in the settings (screenshots 
   <img src="docs/screenshots/info.png" width="200" alt="system info">
 </p>
 
+## Not included, by design
+
+The tools are passive or defensive, or they act only on your own devices. Features that common
+Flipper-style firmwares (Bruce, Marauder, Flipper Zero apps) aim at other people's networks and devices
+are left out on purpose, and they will not be added, not even "for testing":
+
+- **WiFi:**
+  - deauthentication attacks;
+  - beacon spam and probe floods;
+  - evil portal / captive-portal phishing;
+  - Karma / rogue AP;
+  - handshake / PMKID capture for password cracking;
+  - WPS attacks.
+- **BLE:**
+  - pairing-popup spam (Apple / Android / Windows);
+  - impersonating trackers or other devices.
+- **USB:** BadUSB payloads for other people's computers.
+- **Radio add-ons** (if modules were fitted):
+  - sub-GHz replay / rolljam;
+  - cloning or emulating other people's NFC / RFID / iButton credentials;
+  - TV-B-Gone.
+
+Own-device counterparts are in scope instead:
+- the deauth / beacon-spam **detector**, which is included;
+- keyboard macros for your own computers;
+- an IR remote that learns your own codes;
+- reading and writing your own NFC tags;
+- receiving 433 MHz sensors.
+
 ## Hardware
 
 - Waveshare ESP32-S3-Touch-AMOLED-1.43:
