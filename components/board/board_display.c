@@ -14,7 +14,7 @@
 static const char *TAG = "board_display";
 
 #define LCD_HOST            SPI2_HOST
-#define LCD_BUF_LINES       46      /* ~1/10 screen, x3 (double buffer + rotation) in internal DMA RAM */
+#define LCD_BUF_LINES       32      /* x3 (double buffer + rotation) in internal DMA RAM; 46 left ~2 KB free during NTP */
 #define LCD_CO5300_X_GAP    6
 #define LVGL_TASK_STACK     (64 * 1024)
 
