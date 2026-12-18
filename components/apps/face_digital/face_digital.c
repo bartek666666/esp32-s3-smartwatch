@@ -14,6 +14,7 @@
 #include "time_service.h"
 #include "settings_store.h"
 #include "board_battery.h"
+#include "alarms.h"
 
 #define SCALE_R_OUT     212
 #define SCALE_R_IN      200
@@ -28,7 +29,7 @@
 #define BAT_USB_MV      4350    /* above a charged LiPo = no battery, running from USB */
 #define BAT_PERIOD      5       /* seconds between battery reads */
 
-static lv_obj_t *s_hhmm, *s_sec, *s_week, *s_date, *s_sun_label, *s_bat_label, *s_bat_fill, *s_warn;
+static lv_obj_t *s_alarm, *s_hhmm, *s_sec, *s_week, *s_date, *s_sun_label, *s_bat_label, *s_bat_fill, *s_warn;
 static lv_obj_t *s_tick[60];
 static lv_point_precise_t s_tick_pts[60][2];
 static lv_timer_t *s_timer;
@@ -174,6 +175,15 @@ static void tick_cb(lv_timer_t *t)
     }
 
     lv_label_set_text_fmt(s_hhmm, "%02d:%02d", local.tm_hour, local.tm_min);
+    time_t next;
+    if (alarms_next(now, &next) && next - now < 24 * 3600) {
+        struct tm at;
+        localtime_r(&next, &at);
+        lv_label_set_text_fmt(s_alarm, LV_SYMBOL_BELL " %02d:%02d", at.tm_hour, at.tm_min);
+        lv_obj_set_hidden(s_alarm, false);
+    } else {
+        lv_obj_set_hidden(s_alarm, true);
+    }
     lv_label_set_text_fmt(s_sec, ":%02d", local.tm_sec);
     lv_label_set_text_fmt(s_date, "%s %02d.%02d.%04d", WDAY[local.tm_wday], local.tm_mday, local.tm_mon + 1,
                           local.tm_year + 1900);
@@ -192,6 +202,9 @@ static void face_create(lv_obj_t *root)
         s_tick[s] = tick_create(root, s);
     }
 
+    s_alarm = ui_theme_label(root, &font_hud_18, ui_pal.secondary, "");      /* next alarm within 24 h */
+    lv_obj_align(s_alarm, LV_ALIGN_TOP_MID, 0, 84);
+    lv_obj_set_hidden(s_alarm, true);
     lv_obj_t *title = ui_theme_label(root, &font_hud_24, ui_pal.main, "// TIME");
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 108, 112);
     s_week = ui_theme_label(root, &font_hud_24, ui_pal.main, "");

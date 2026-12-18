@@ -30,6 +30,7 @@
 #include "hid_remote.h"
 #include "chrono.h"
 #include "alert.h"
+#include "alarms.h"
 #include "usb_modes.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -221,9 +222,9 @@ static const quick_menu_item_t s_menu_net[QUICK_MENU_SEGMENTS] = {
 static const quick_menu_item_t s_menu_tools[QUICK_MENU_SEGMENTS] = {
     {.label = "STOPER", .action = stopwatch_open},
     {.label = "MINUTNIK", .action = timer_open},
+    {.label = "BUDZIK", .action = alarm_app_open},
     {.label = "PLIKI SD", .action = act_files},
     {.label = "DYSK USB", .action = act_usb_disk},
-    {.label = NULL},
     {.label = NULL},
 };
 
@@ -252,6 +253,29 @@ static void on_notif(notif_event_t ev, uint32_t id)
     if (ev == NOTIF_EV_ADDED) {
         screen_power_wake();
     }
+}
+
+/* Alarm clock due (alarms task) -> full-screen alert with snooze in the LVGL task */
+static alarm_t s_ringing_alarm;
+
+static void alarm_snooze(void)
+{
+    alarms_snooze(&s_ringing_alarm);
+}
+
+static void alarm_show_async(void *arg)
+{
+    char text[16];
+    snprintf(text, sizeof(text), "%02u:%02u", s_ringing_alarm.hour, s_ringing_alarm.min);
+    alert_show("BUDZIK", text, alarm_snooze);
+}
+
+static void on_alarm(const alarm_t *a)
+{
+    lvgl_port_lock(0);
+    s_ringing_alarm = *a;
+    lv_async_call(alarm_show_async, NULL);
+    lvgl_port_unlock();
 }
 
 /* Alarm nobody answered: leave a trace in the notifications */
@@ -362,6 +386,7 @@ void app_main(void)
     gadgetbridge_init();                        /* BLE: phone via Gadgetbridge */
     static const alert_hooks_t alert_hooks = {.sound = gadgetbridge_find_phone, .missed = alert_missed};
     alert_set_hooks(&alert_hooks);
+    alarms_init(on_alarm);
     trackers_init();                            /* optional background tracker detector */
     wifi_link_init();                           /* WiFi on demand: NTP once a day */
 
