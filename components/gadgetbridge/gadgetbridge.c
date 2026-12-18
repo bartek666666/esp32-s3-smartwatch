@@ -3,6 +3,7 @@
 #include <string.h>
 #include <strings.h>
 #include "gadgetbridge.h"
+#include "steps.h"
 #include "gb_parse.h"
 #include "ble_link.h"
 #include "notifications.h"
@@ -48,12 +49,28 @@ static uint32_t s_rx_lines;
 
 /* ---------- watch -> phone ---------- */
 
-static void send_json(const char *json)
+static bool send_json(const char *json)
 {
     char line[160];
     const int n = snprintf(line, sizeof(line), "%s\r\n", json);    /* GB drops the char before '\n' */
     if (ble_link_send(line, n) != ESP_OK) {
         ESP_LOGW(TAG, "wysyłka nieudana: %s", json);
+        return false;
+    }
+    return true;
+}
+
+/* Steps since the last report as one activity sample (Bangle.js "act"); kept for later on failure */
+static void send_steps(void)
+{
+    const uint32_t n = steps_take_unsent();
+    if (!n) {
+        return;
+    }
+    char json[48];
+    snprintf(json, sizeof(json), "{\"t\":\"act\",\"stp\":%lu}", (unsigned long)n);
+    if (!send_json(json)) {
+        steps_give_back(n);
     }
 }
 
@@ -195,6 +212,7 @@ static void gb_task(void *arg)
         if (xQueueReceive(s_queue, &ev, pdMS_TO_TICKS(STATUS_PERIOD_MS)) != pdTRUE) {
             if (s_connected) {
                 send_status();
+                send_steps();
             }
             continue;
         }
@@ -208,6 +226,7 @@ static void gb_task(void *arg)
             music_remote_set_connected(true);
             send_json("{\"t\":\"ver\",\"fw\":\"0.3\",\"hw\":\"2.012\"}");
             send_status();
+            send_steps();
             break;
         case EV_DISCONNECTED:
             s_connected = false;

@@ -15,6 +15,7 @@
 #include "settings_store.h"
 #include "board_battery.h"
 #include "alarms.h"
+#include "steps.h"
 
 #define SCALE_R_OUT     212
 #define SCALE_R_IN      200
@@ -179,10 +180,10 @@ static void tick_cb(lv_timer_t *t)
     if (alarms_next(now, &next) && next - now < 24 * 3600) {
         struct tm at;
         localtime_r(&next, &at);
-        lv_label_set_text_fmt(s_alarm, LV_SYMBOL_BELL " %02d:%02d", at.tm_hour, at.tm_min);
-        lv_obj_set_hidden(s_alarm, false);
+        lv_label_set_text_fmt(s_alarm, "KROKI %lu   " LV_SYMBOL_BELL " %02d:%02d", (unsigned long)steps_today(),
+                              at.tm_hour, at.tm_min);
     } else {
-        lv_obj_set_hidden(s_alarm, true);
+        lv_label_set_text_fmt(s_alarm, "KROKI %lu", (unsigned long)steps_today());
     }
     lv_label_set_text_fmt(s_sec, ":%02d", local.tm_sec);
     lv_label_set_text_fmt(s_date, "%s %02d.%02d.%04d", WDAY[local.tm_wday], local.tm_mday, local.tm_mon + 1,
@@ -202,9 +203,8 @@ static void face_create(lv_obj_t *root)
         s_tick[s] = tick_create(root, s);
     }
 
-    s_alarm = ui_theme_label(root, &font_hud_18, ui_pal.secondary, "");      /* next alarm within 24 h */
+    s_alarm = ui_theme_label(root, &font_hud_18, ui_pal.secondary, "");      /* steps + alarm within 24 h */
     lv_obj_align(s_alarm, LV_ALIGN_TOP_MID, 0, 84);
-    lv_obj_set_hidden(s_alarm, true);
     lv_obj_t *title = ui_theme_label(root, &font_hud_24, ui_pal.main, "// TIME");
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 108, 112);
     s_week = ui_theme_label(root, &font_hud_24, ui_pal.main, "");

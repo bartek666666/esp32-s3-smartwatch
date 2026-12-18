@@ -10,7 +10,7 @@
 
 #define QMI8658_USE_FIFO
 //#define QMI8658_USE_AMD
-//#define QMI8658_USE_PEDOMETER
+//#define QMI8658_USE_PEDOMETER		/* counted nothing on this board: steps are detected in software */
 
 #define QMI8658_SLAVE_ADDR_L			0x6a
 #define QMI8658_SLAVE_ADDR_H			0x6b

@@ -31,6 +31,8 @@
 #include "chrono.h"
 #include "alert.h"
 #include "alarms.h"
+#include "steps.h"
+#include "steps_app.h"
 #include "usb_modes.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -232,7 +234,7 @@ static const quick_menu_item_t s_menu_tools[QUICK_MENU_SEGMENTS] = {
     {.label = "BUDZIK", .action = alarm_app_open},
     {.label = "PLIKI SD", .action = act_files},
     {.label = "DYSK USB", .action = act_usb_disk},
-    {.label = NULL},
+    {.label = "KROKI", .action = steps_app_open},
 };
 
 static const quick_menu_item_t s_menu_apps[QUICK_MENU_SEGMENTS] = {
@@ -299,6 +301,7 @@ static const struct {
     {"BRAK", NULL}, {"LATARKA", act_flashlight}, {"STOPER", stopwatch_open}, {"MINUTNIK", timer_open},
     {"BUDZIK", alarm_app_open}, {"PILOT", hid_remote_open}, {"MUZYKA", act_music}, {"SKAN WIFI", act_wifi_scan},
     {"SKAN BLE", act_ble_scan}, {"LAN SKAN", lan_scan_open}, {"TRACKERY", trackers_open}, {"PLIKI SD", act_files},
+    {"KROKI", steps_app_open},
 };
 #define BOOT_ACTION_CNT (sizeof(BOOT_ACTIONS) / sizeof(BOOT_ACTIONS[0]))
 static const char *s_boot_names[BOOT_ACTION_CNT];
@@ -426,6 +429,7 @@ void app_main(void)
     static const alert_hooks_t alert_hooks = {.sound = gadgetbridge_find_phone, .missed = alert_missed};
     alert_set_hooks(&alert_hooks);
     alarms_init(on_alarm);
+    steps_init();
     trackers_init();                            /* optional background tracker detector */
     wifi_link_init();                           /* WiFi on demand: NTP once a day */
 
