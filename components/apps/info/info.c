@@ -17,7 +17,9 @@
 #define BAT_PERIOD  5       /* seconds between battery reads */
 
 enum { ROW_BAT, ROW_TIME, ROW_RTC, ROW_BLE, ROW_IMU, ROW_MEM, ROW_TOUCH, ROW_UPTIME, ROW_FW, ROW_CNT };
-static const char *const ROW_KEYS[ROW_CNT] = {"BAT", "CZAS", "RTC", "BLE", "IMU", "PAMIĘĆ", "DOTYK", "UPTIME", "FW"};
+static const char *const ROW_KEYS_PL[ROW_CNT] = {"BAT", "CZAS", "RTC", "BLE", "IMU", "PAMIĘĆ", "DOTYK", "UPTIME", "FW"};
+static const char *const ROW_KEYS_EN[ROW_CNT] = {"BAT", "TIME", "RTC", "BLE", "IMU", "MEMORY", "TOUCH", "UPTIME", "FW"};
+#define ROW_KEYS (ui_lang_en() ? ROW_KEYS_EN : ROW_KEYS_PL)
 
 static lv_obj_t *s_val[ROW_CNT];
 static lv_timer_t *s_timer;
@@ -38,26 +40,26 @@ static void update(lv_timer_t *t)
     strftime(zone, sizeof(zone), "%Z", &local);
     const int64_t ntp = wifi_link_last_ntp();
     if (ntp) {
-        lv_label_set_text_fmt(s_val[ROW_TIME], "%s  %s  NTP %lld MIN", time_service_is_valid() ? "OK" : "NIEWAŻNY", zone,
+        lv_label_set_text_fmt(s_val[ROW_TIME], "%s  %s  NTP %lld MIN", time_service_is_valid() ? TR("OK", "OK") : TR("NIEWAŻNY", "INVALID"), zone,
                               (long long)((now - ntp) / 60));
     } else {
-        lv_label_set_text_fmt(s_val[ROW_TIME], "%s  %s", time_service_is_valid() ? "OK" : "NIEWAŻNY", zone);
+        lv_label_set_text_fmt(s_val[ROW_TIME], "%s  %s", time_service_is_valid() ? TR("OK", "OK") : TR("NIEWAŻNY", "INVALID"), zone);
     }
 
     const int32_t diff = time_service_last_resync_diff();
     if (diff == INT32_MIN) {
-        lv_label_set_text(s_val[ROW_RTC], "SYNC: jeszcze nie");
+        lv_label_set_text(s_val[ROW_RTC], TR("SYNC: jeszcze nie", "SYNC: not yet"));
     } else {
-        lv_label_set_text_fmt(s_val[ROW_RTC], "SYNC: %+ld s", (long)diff);
+        lv_label_set_text_fmt(s_val[ROW_RTC], TR("SYNC: %+ld s", "SYNC: %+ld s"), (long)diff);
     }
 
     const int64_t gb_sync = gadgetbridge_last_time_sync();
     if (!gadgetbridge_connected()) {
-        lv_label_set_text(s_val[ROW_BLE], "REKLAMA");
+        lv_label_set_text(s_val[ROW_BLE], TR("REKLAMA", "ADVERTISING"));
     } else if (gb_sync) {
-        lv_label_set_text_fmt(s_val[ROW_BLE], "GB, CZAS %lld MIN TEMU", (long long)((now - gb_sync) / 60));
+        lv_label_set_text_fmt(s_val[ROW_BLE], TR("GB, CZAS %lld MIN TEMU", "GB, TIME %lld MIN AGO"), (long long)((now - gb_sync) / 60));
     } else {
-        lv_label_set_text(s_val[ROW_BLE], "GB POŁĄCZONY");
+        lv_label_set_text(s_val[ROW_BLE], TR("GB POŁĄCZONY", "GB CONNECTED"));
     }
 
     if (qmi8658_is_ready()) {
@@ -65,12 +67,12 @@ static void update(lv_timer_t *t)
         qmi8658_read_xyz(acc, gyro);
         lv_label_set_text_fmt(s_val[ROW_IMU], "%.2f %.2f %.2f g", acc[0] / ONE_G, acc[1] / ONE_G, acc[2] / ONE_G);
     } else {
-        lv_label_set_text(s_val[ROW_IMU], "KALIBRACJA");
+        lv_label_set_text(s_val[ROW_IMU], TR("KALIBRACJA", "CALIBRATING"));
     }
 
     lv_label_set_text_fmt(s_val[ROW_MEM], "%u K / %u K", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
                           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
-    lv_label_set_text_fmt(s_val[ROW_TOUCH], "błędy: %lu", (unsigned long)board_touch_err_count());
+    lv_label_set_text_fmt(s_val[ROW_TOUCH], TR("błędy: %lu", "errors: %lu"), (unsigned long)board_touch_err_count());
 
     const uint32_t up = (uint32_t)(esp_timer_get_time() / 1000000);
     lv_label_set_text_fmt(s_val[ROW_UPTIME], "%lu:%02lu:%02lu", (unsigned long)(up / 3600),

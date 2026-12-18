@@ -163,7 +163,7 @@ static void show_mode_buttons(void)
 {
     lv_label_set_text(lv_obj_get_child(s_btn_case, 0), s_set == SET_UPPER ? "ABC" : "abc");
     lv_label_set_text(lv_obj_get_child(s_btn_sym, 0), s_set == SET_SYM ? "abc" : "123");
-    lv_label_set_text(lv_obj_get_child(s_btn_layout, 0), s_grouped ? "GRUPY" : "WSZYST");
+    lv_label_set_text(lv_obj_get_child(s_btn_layout, 0), s_grouped ? TR("GRUPY", "GROUPS") : TR("WSZYST", "ALL"));
 }
 
 static void insert(char c)
@@ -333,8 +333,8 @@ void ring_kb_open(const char *title, const char *initial, size_t max_len, ring_k
     s_btn_case = button("abc", "case", -82, -26, BTN_W);
     s_btn_sym = button("123", "sym", 0, -26, BTN_W);
     button(LV_SYMBOL_BACKSPACE, "del", 82, -26, BTN_W);
-    s_btn_layout = button("WSZYST", "layout", -82, 24, BTN_W);
-    button("SPACJA", "space", 0, 24, BTN_W);
+    s_btn_layout = button(TR("WSZYST", "ALL"), "layout", -82, 24, BTN_W);
+    button(TR("SPACJA", "SPACE"), "space", 0, 24, BTN_W);
     button("OK", "ok", 82, 24, BTN_W);
     button(LV_SYMBOL_CLOSE, "cancel", 0, 74, BTN_W);
 

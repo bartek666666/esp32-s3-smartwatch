@@ -9,8 +9,12 @@
 #define ROW_W       330
 #define CONTENT_Y   12                  /* tool_view content sits this much below the screen centre */
 
-static const char *const DAY_SHORT[7] = {"PN", "WT", "ŚR", "CZ", "PT", "SB", "ND"};
-static const char *const DAY_FULL[7] = {"PONIEDZIAŁEK", "WTOREK", "ŚRODA", "CZWARTEK", "PIĄTEK", "SOBOTA", "NIEDZIELA"};
+static const char *const DAY_SHORT_PL[7] = {"PN", "WT", "ŚR", "CZ", "PT", "SB", "ND"};
+static const char *const DAY_SHORT_EN[7] = {"MO", "TU", "WE", "TH", "FR", "SA", "SU"};
+static const char *const DAY_FULL_PL[7] = {"PONIEDZIAŁEK", "WTOREK", "ŚRODA", "CZWARTEK", "PIĄTEK", "SOBOTA", "NIEDZIELA"};
+static const char *const DAY_FULL_EN[7] = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"};
+#define DAY_SHORT (ui_lang_en() ? DAY_SHORT_EN : DAY_SHORT_PL)
+#define DAY_FULL (ui_lang_en() ? DAY_FULL_EN : DAY_FULL_PL)
 
 static int s_edit_idx;                  /* -1 = new alarm */
 static alarm_t s_edit;
@@ -25,13 +29,13 @@ static void open_list(void);
 static void days_text(uint8_t days, char *out, size_t size)
 {
     if (!days) {
-        strlcpy(out, "JEDNORAZOWO", size);
+        strlcpy(out, TR("JEDNORAZOWO", "ONCE"), size);
     } else if (days == 0x7F) {
-        strlcpy(out, "CODZIENNIE", size);
+        strlcpy(out, TR("CODZIENNIE", "DAILY"), size);
     } else if (days == 0x1F) {
-        strlcpy(out, "PN-PT", size);
+        strlcpy(out, TR("PN-PT", "MON-FRI"), size);
     } else if (days == 0x60) {
-        strlcpy(out, "WEEKEND", size);
+        strlcpy(out, TR("WEEKEND", "WEEKEND"), size);
     } else {
         out[0] = '\0';
         for (int d = 0; d < 7; d++) {
@@ -55,7 +59,7 @@ static void edit_show(void)
     char days[40];
     days_text(s_edit.days, days, sizeof(days));
     lv_label_set_text_fmt(s_days, "%s " LV_SYMBOL_RIGHT, days);
-    tool_view_set_status(s_edit_idx < 0 ? "NOWY" : "EDYCJA");
+    tool_view_set_status(s_edit_idx < 0 ? TR("NOWY", "NEW") : TR("EDYCJA", "EDIT"));
 }
 
 static void ring_cb(int value, void *user)
@@ -108,7 +112,7 @@ static void days_on_close(void)
 static void open_days(void *arg)
 {
     s_to_days = true;
-    lv_obj_t *list = tool_view_open("DNI", days_on_close);
+    lv_obj_t *list = tool_view_open(TR("DNI", "DAYS"), days_on_close);
     s_to_days = false;
     for (int d = 0; d < 7; d++) {
         lv_obj_t *row = lv_obj_create(list);
@@ -121,7 +125,7 @@ static void open_days(void *arg)
         lv_obj_align(ui_theme_label(row, &font_hud_32, ui_pal.main, ""), LV_ALIGN_LEFT_MID, 20, 0);
         s_day_rows[d] = row;
     }
-    tool_view_add_action("GOTOWE", act_days_done);
+    tool_view_add_action(TR("GOTOWE", "DONE"), act_days_done);
     day_rows_show();
 }
 
@@ -139,7 +143,7 @@ static void act_delete(void)
 {
     if (!s_confirm) {
         s_confirm = true;
-        lv_label_set_text(lv_obj_get_child(s_btn_del, 0), "NA PEWNO?");
+        lv_label_set_text(lv_obj_get_child(s_btn_del, 0), TR("NA PEWNO?", "SURE?"));
         return;
     }
     alarms_delete(s_edit_idx);
@@ -188,7 +192,7 @@ static void open_editor(void *arg)
 static void build_editor(void)
 {
     s_confirm = false;
-    lv_obj_t *c = tool_view_open_custom(s_edit_idx < 0 ? "NOWY BUDZIK" : "BUDZIK", editor_on_close);
+    lv_obj_t *c = tool_view_open_custom(s_edit_idx < 0 ? TR("NOWY BUDZIK", "NEW ALARM") : TR("BUDZIK", "ALARM"), editor_on_close);
 
     s_ring = ring_picker_create(c, 266, 24, ring_cb, NULL);
     lv_obj_align(s_ring, LV_ALIGN_CENTER, 0, -CONTENT_Y);
@@ -207,8 +211,8 @@ static void build_editor(void)
     lv_obj_set_ext_click_area(s_days, 24);
     lv_obj_align(s_days, LV_ALIGN_CENTER, 0, -CONTENT_Y + 50);
 
-    s_btn_del = s_edit_idx >= 0 ? tool_view_add_action("USUŃ", act_delete) : NULL;
-    tool_view_add_action("ZAPISZ", act_save);
+    s_btn_del = s_edit_idx >= 0 ? tool_view_add_action(TR("USUŃ", "DELETE"), act_delete) : NULL;
+    tool_view_add_action(TR("ZAPISZ", "SAVE"), act_save);
     edit_show();
 }
 
@@ -249,7 +253,7 @@ static lv_obj_t *list_row(lv_obj_t *list, void *user)
 
 static void open_list(void)
 {
-    lv_obj_t *list = tool_view_open("BUDZIKI", NULL);
+    lv_obj_t *list = tool_view_open(TR("BUDZIKI", "ALARMS"), NULL);
     const int cnt = alarms_count();
     for (int i = 0; i < cnt; i++) {
         alarm_t a;
@@ -264,7 +268,7 @@ static void open_list(void)
         days_text(a.days, days, sizeof(days));
         lv_obj_t *d = ui_theme_label(row, &font_hud_18, a.enabled ? ui_pal.secondary : ui_pal.bg_top, days);
         lv_obj_align(d, LV_ALIGN_LEFT_MID, 110, 0);
-        lv_obj_t *on = ui_theme_label(row, &font_hud_24, col, a.enabled ? "WŁ." : "WYŁ.");
+        lv_obj_t *on = ui_theme_label(row, &font_hud_24, col, a.enabled ? TR("WŁ.", "ON") : TR("WYŁ.", "OFF"));
         lv_obj_align(on, LV_ALIGN_RIGHT_MID, -10, 0);
         lv_obj_add_flag(on, LV_OBJ_FLAG_CLICKABLE);         /* tap = on/off, the rest of the row = edit */
         lv_obj_set_ext_click_area(on, 14);
@@ -272,14 +276,15 @@ static void open_list(void)
     }
     if (cnt < ALARMS_MAX) {
         lv_obj_t *add = list_row(list, (void *)(intptr_t)-1);
-        lv_obj_center(ui_theme_label(add, &font_hud_32, ui_pal.secondary, LV_SYMBOL_PLUS " DODAJ"));
+        lv_obj_center(ui_theme_label(add, &font_hud_32, ui_pal.secondary, TR(LV_SYMBOL_PLUS " DODAJ", LV_SYMBOL_PLUS " ADD")));
     }
     time_t when;
-    char status[48] = "BRAK AKTYWNYCH";
+    char status[48];
+    strlcpy(status, TR("BRAK AKTYWNYCH", "NONE ACTIVE"), sizeof(status));
     if (alarms_next(time(NULL), &when)) {
         struct tm t;
         localtime_r(&when, &t);
-        snprintf(status, sizeof(status), "NAJBLIŻSZY: %s %02d:%02d", DAY_SHORT[(t.tm_wday + 6) % 7], t.tm_hour,
+        snprintf(status, sizeof(status), TR("NAJBLIŻSZY: %s %02d:%02d", "NEXT: %s %02d:%02d"), DAY_SHORT[(t.tm_wday + 6) % 7], t.tm_hour,
                  t.tm_min);
     }
     tool_view_set_status(status);

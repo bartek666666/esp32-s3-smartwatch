@@ -173,7 +173,7 @@ static void create_panel(void)
     lv_obj_set_gesture_bubble(s_panel, false);
     lv_obj_add_event_cb(s_panel, gesture_cb, LV_EVENT_GESTURE, NULL);
 
-    lv_obj_t *title = ui_theme_label(s_panel, &font_hud_24, ui_pal.main, "// POWIADOMIENIA");
+    lv_obj_t *title = ui_theme_label(s_panel, &font_hud_24, ui_pal.main, TR("// POWIADOMIENIA", "// NOTIFICATIONS"));
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 50);
 
     lv_obj_t *bar = lv_obj_create(s_panel);
@@ -197,7 +197,7 @@ static void create_panel(void)
     if (s_panel_builder) {
         s_panel_builder(s_panel_content);
     } else {
-        lv_obj_t *empty = ui_theme_label(s_panel_content, &font_hud_18, ui_pal.secondary, "BRAK POWIADOMIEŃ");
+        lv_obj_t *empty = ui_theme_label(s_panel_content, &font_hud_18, ui_pal.secondary, TR("BRAK POWIADOMIEŃ", "NO NOTIFICATIONS"));
         lv_obj_center(empty);
     }
 

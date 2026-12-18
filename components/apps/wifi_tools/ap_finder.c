@@ -75,13 +75,13 @@ void ap_finder_open(const uint8_t bssid[6], const char *ssid, uint8_t channel, v
     s_last = xTaskGetTickCount() - pdMS_TO_TICKS(LOST_MS);
 
     char title[48];
-    snprintf(title, sizeof(title), "SZUKAJ: %s", ssid[0] ? ssid : "<ukryta>");
+    snprintf(title, sizeof(title), TR("SZUKAJ: %s", "FIND: %s"), ssid[0] ? ssid : "<ukryta>");
     lv_obj_t *c = tool_view_open_custom(title, on_close);
     s_gauge = gauge_create(c, 250);
     lv_obj_center(s_gauge);
     tool_view_set_status("START...");
     if (wifi_link_promisc_start(WIFI_PROMIS_FILTER_MASK_MGMT, channel, rx_cb) != ESP_OK) {
-        tool_view_toast("WIFI ZAJĘTE", TOOL_TOAST_ERR);
+        tool_view_toast(TR("WIFI ZAJĘTE", "WIFI BUSY"), TOOL_TOAST_ERR);
     }
     s_timer = lv_timer_create(ui_cb, UI_MS, NULL);
 }

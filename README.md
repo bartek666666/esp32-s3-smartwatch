@@ -4,7 +4,7 @@ A DIY smartwatch firmware for the **Waveshare ESP32-S3-Touch-AMOLED-1.43** (466Ã
 **ESP-IDF** and **LVGL 9**. It pairs with Android through **Gadgetbridge** (the watch poses as a Bangle.js) and
 carries a set of Flipper-style radio tools, with a HUD-style look throughout.
 
-The UI language is Polish.
+The UI is bilingual: Polish or English, selectable in the settings (screenshots show English).
 
 <p align="center">
   <img src="docs/screenshots/face_sun24.png" width="240" alt="24 h sun dial">
@@ -26,6 +26,7 @@ The UI language is Polish.
 - Raise-to-wake.
 - Always-on display that shows a single 24 h hand, to avoid burn-in.
 - BOOT long/double-press shortcuts that you choose in the settings.
+- Polish / English UI, switched live in the settings.
 
 **Tools** (passive and defensive only)
 - **WiFi:**

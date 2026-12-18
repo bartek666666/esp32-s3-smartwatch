@@ -69,7 +69,7 @@ static void refresh(void)
     for (int i = 0; i < 5; i++) {
         lv_obj_set_state(s_controls[i], LV_STATE_DISABLED, !st.connected);
     }
-    lv_label_set_text(s_header, st.connected && !st.playing ? "// AUDIO :: PAUZA" : "// AUDIO");
+    lv_label_set_text(s_header, st.connected && !st.playing ? TR("// AUDIO :: PAUZA", "// AUDIO :: PAUSED") : "// AUDIO");
     lv_label_set_text(s_app, st.connected ? st.app : "");
 
     /* set texts only on change: a circular-scroll label restarts its animation on every set */
@@ -156,7 +156,7 @@ static void music_create(lv_obj_t *root)
     lv_label_set_long_mode(s_artist, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_align(s_artist, LV_ALIGN_TOP_MID, 0, 188);
 
-    s_offline = ui_theme_label(root, &font_hud_24, ui_pal.main, "BRAK POŁĄCZENIA\nZ TELEFONEM");
+    s_offline = ui_theme_label(root, &font_hud_24, ui_pal.main, TR("BRAK POŁĄCZENIA\nZ TELEFONEM", "NO PHONE\nCONNECTION"));
     lv_obj_set_style_text_align(s_offline, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s_offline, LV_ALIGN_TOP_MID, 0, 150);
 

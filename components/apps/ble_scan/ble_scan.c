@@ -183,7 +183,7 @@ static void refresh_cb(lv_timer_t *t)
     lv_obj_scroll_to_y(s_list, y, LV_ANIM_OFF);
 
     char status[48];
-    snprintf(status, sizeof(status), "URZĄDZENIA: %d", n);
+    snprintf(status, sizeof(status), TR("URZĄDZENIA: %d", "DEVICES: %d"), n);
     tool_view_set_status(status);
 }
 
@@ -193,7 +193,7 @@ static void act_save(void)
     char path[48];
     FILE *f = sd_store_csv_open("ble", "adres,nazwa,producent,rssi", path);
     if (!f) {
-        tool_view_toast("BRAK KARTY SD", TOOL_TOAST_ERR);
+        tool_view_toast(TR("BRAK KARTY SD", "NO SD CARD"), TOOL_TOAST_ERR);
         return;
     }
     dev_t *snap = heap_caps_malloc(MAX_DEV * sizeof(dev_t), MALLOC_CAP_SPIRAM);
@@ -209,7 +209,7 @@ static void act_save(void)
     fclose(f);
     free(snap);
     char msg[80];
-    snprintf(msg, sizeof(msg), "ZAPISANO %d\n%s", n, path);
+    snprintf(msg, sizeof(msg), TR("ZAPISANO %d\n%s", "SAVED %d\n%s"), n, path);
     tool_view_toast(msg, TOOL_TOAST_OK);
 }
 
@@ -264,7 +264,7 @@ static void open_detail(void *arg)
     lv_obj_set_scroll_dir(c, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(c, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_style_pad_hor(c, 34, 0);
-    tool_view_set_status(d->random ? "ADRES LOSOWY" : "ADRES PUBLICZNY");
+    tool_view_set_status(d->random ? TR("ADRES LOSOWY", "RANDOM ADDRESS") : TR("ADRES PUBLICZNY", "PUBLIC ADDRESS"));
 
     char *txt = heap_caps_calloc(1, 2048, MALLOC_CAP_SPIRAM);
     char vendor[44] = "";
@@ -272,7 +272,7 @@ static void open_detail(void *arg)
         const uint8_t be[6] = {d->addr[5], d->addr[4], d->addr[3], d->addr[2], d->addr[1], d->addr[0]};
         oui_lookup(be, vendor, sizeof(vendor));
     }
-    snprintf(txt, 2048, "%s\nRSSI %d dBm\n%s%s%s%s", mac, d->rssi, d->company >= 0 ? "FIRMA " : "",
+    snprintf(txt, 2048, "%s\nRSSI %d dBm\n%s%s%s%s", mac, d->rssi, d->company >= 0 ? TR("FIRMA ", "COMPANY ") : "",
              company_name(d->company), d->company >= 0 ? "\n" : "", vendor[0] ? vendor : "");
     if (vendor[0]) {
         strcat(txt, "\n");
@@ -280,17 +280,17 @@ static void open_detail(void *arg)
     strcat(txt, "\n");
     ble_decode(d->adv, d->adv_len, txt, 2048);
     ble_decode(d->rsp, d->rsp_len, txt, 2048);
-    strcat(txt, "\nREKLAMA:\n");
+    strcat(txt, TR("\nREKLAMA:\n", "\nADVERTISING:\n"));
     hex(d->adv, d->adv_len, txt, 2048);
     if (d->rsp_len) {
-        strcat(txt, "ODPOWIEDŹ:\n");
+        strcat(txt, TR("ODPOWIEDŹ:\n", "RESPONSE:\n"));
         hex(d->rsp, d->rsp_len, txt, 2048);
     }
     lv_obj_t *l = ui_theme_label(c, &font_hud_18, ui_pal.secondary, txt);
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_width(l, lv_pct(100));
     free(txt);
-    tool_view_add_action("SZUKAJ", act_find);
+    tool_view_add_action(TR("SZUKAJ", "FIND"), act_find);
 }
 
 static void open_view(bool keep)
@@ -302,13 +302,13 @@ static void open_view(bool keep)
     if (!keep) {
         s_dev_cnt = 0;
     }
-    s_list = tool_view_open("BLE SKAN", on_close);
-    tool_view_add_action("ZAPIS", act_save);
+    s_list = tool_view_open(TR("BLE SKAN", "BLE SCAN"), on_close);
+    tool_view_add_action(TR("ZAPIS", "SAVE"), act_save);
     if (ble_link_scan_start(on_adv) != ESP_OK) {
-        tool_view_toast("SKAN NIEDOSTĘPNY", TOOL_TOAST_ERR);
+        tool_view_toast(TR("SKAN NIEDOSTĘPNY", "SCAN UNAVAILABLE"), TOOL_TOAST_ERR);
         return;
     }
-    tool_view_set_status("SKANOWANIE...");
+    tool_view_set_status(TR("SKANOWANIE...", "SCANNING..."));
     s_timer = lv_timer_create(refresh_cb, REFRESH_MS, NULL);
     if (keep) {
         refresh_cb(s_timer);                    /* back from a detail: the list at once */

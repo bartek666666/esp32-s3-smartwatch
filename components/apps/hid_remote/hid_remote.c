@@ -16,16 +16,17 @@ typedef struct {
 
 typedef struct {
     const char *name;
+    const char *name_en;
     int cols[2];                        /* buttons per row */
     key_t keys[6];
 } mode_t;
 
 static const mode_t MODES[] = {
-    {"MEDIA", {3, 3}, {
+    {"MEDIA", "MEDIA", {3, 3}, {
         {LV_SYMBOL_PREV, true, 0xB6}, {LV_SYMBOL_PLAY LV_SYMBOL_PAUSE, true, 0xCD}, {LV_SYMBOL_NEXT, true, 0xB5},
         {"VOL-", true, 0xEA}, {LV_SYMBOL_MUTE, true, 0xE2}, {"VOL+", true, 0xE9},
     }},
-    {"SLAJDY", {2, 2}, {
+    {"SLAJDY", "SLIDES", {2, 2}, {
         {LV_SYMBOL_LEFT, false, 0x50}, {LV_SYMBOL_RIGHT, false, 0x4F},
         {"F5", false, 0x3E}, {"ESC", false, 0x29},
     }},
@@ -50,7 +51,7 @@ static void key_cb(lv_event_t *e)
     const key_t *k = lv_event_get_user_data(e);
     const esp_err_t err = k->consumer ? ble_link_hid_consumer(k->code) : ble_link_hid_key(0, (uint8_t)k->code);
     if (err != ESP_OK) {
-        tool_view_toast("BRAK POŁĄCZENIA Z HOSTEM", TOOL_TOAST_ERR);
+        tool_view_toast(TR("BRAK POŁĄCZENIA Z HOSTEM", "NO HOST CONNECTED"), TOOL_TOAST_ERR);
     }
 }
 
@@ -102,8 +103,8 @@ static void ui_cb(lv_timer_t *t)
     }
     s_shown_state = st;
     char status[64];
-    snprintf(status, sizeof(status), "%s  ::  %s", MODES[s_mode].name,
-             st == BLE_HID_READY ? "GOTOWY" : st == BLE_HID_CONNECTED ? "PAROWANIE..." : "CZEKA: \"Zegarek 2012\"");
+    snprintf(status, sizeof(status), "%s  ::  %s", TR(MODES[s_mode].name, MODES[s_mode].name_en),
+             st == BLE_HID_READY ? TR("GOTOWY", "READY") : st == BLE_HID_CONNECTED ? TR("PAROWANIE...", "PAIRING...") : TR("CZEKA: \"Zegarek 2012\"", "WAITING: \"Zegarek 2012\""));
     tool_view_set_status(status);
 }
 
@@ -119,13 +120,13 @@ static void act_unpair(void)
 {
     if (!s_confirm) {
         s_confirm = true;
-        lv_label_set_text(lv_obj_get_child(s_unpair_btn, 0), "NA PEWNO?");
+        lv_label_set_text(lv_obj_get_child(s_unpair_btn, 0), TR("NA PEWNO?", "SURE?"));
         return;
     }
     s_confirm = false;
-    lv_label_set_text(lv_obj_get_child(s_unpair_btn, 0), "ODPARUJ");
+    lv_label_set_text(lv_obj_get_child(s_unpair_btn, 0), TR("ODPARUJ", "UNPAIR"));
     ble_link_hid_unpair();
-    tool_view_toast("PAROWANIA SKASOWANE", TOOL_TOAST_OK);
+    tool_view_toast(TR("PAROWANIA SKASOWANE", "PAIRINGS CLEARED"), TOOL_TOAST_OK);
 }
 
 static void on_close(void)
@@ -138,13 +139,13 @@ static void on_close(void)
 
 void hid_remote_open(void)
 {
-    s_content = tool_view_open_custom("PILOT", on_close);
+    s_content = tool_view_open_custom(TR("PILOT", "REMOTE"), on_close);
     s_grid = NULL;
     s_confirm = false;
     s_ticks = 0;
     s_shown_state = (ble_hid_state_t)-1;
-    tool_view_add_action("TRYB", act_mode);
-    s_unpair_btn = tool_view_add_action("ODPARUJ", act_unpair);
+    tool_view_add_action(TR("TRYB", "MODE"), act_mode);
+    s_unpair_btn = tool_view_add_action(TR("ODPARUJ", "UNPAIR"), act_unpair);
     build_grid();
     update_battery();
     ble_link_hid_advertise(true);

@@ -30,13 +30,13 @@ static char s_pass[65];
 static bool s_use_known;                /* join with the stored password */
 static bool s_joining;
 static wifi_ap_record_t s_detail;       /* network shown in the detail view */
-static lv_obj_t *s_detail_saved;        /* "ZAPISANA" value label, NULL = detail closed */
+static lv_obj_t *s_detail_saved;        /* TR("ZAPISANA", "SAVED") value label, NULL = detail closed */
 static bool s_detail_replaced;          /* detail closed by opening the finder, not by the user */
 
 static void show_status(void)
 {
     char status[64];
-    snprintf(status, sizeof(status), "SIECI: %u  ::  SKAN #%lu", s_count, (unsigned long)s_scans);
+    snprintf(status, sizeof(status), TR("SIECI: %u  ::  SKAN #%lu", "NETWORKS: %u  ::  SCAN #%lu"), s_count, (unsigned long)s_scans);
     tool_view_set_status(status);
 }
 
@@ -53,22 +53,22 @@ static void join_task(void *arg)
     if (tool_view_is_open()) {
         char msg[96];
         if (err == ESP_OK) {
-            snprintf(msg, sizeof(msg), "POŁĄCZONO\n%s\n%s", s_target,
-                     wifi_link_last_ntp() ? "ZAPISANO, CZAS OK" : "ZAPISANO");
+            snprintf(msg, sizeof(msg), TR("POŁĄCZONO\n%s\n%s", "CONNECTED\n%s\n%s"), s_target,
+                     wifi_link_last_ntp() ? TR("ZAPISANO, CZAS OK", "SAVED, TIME OK") : TR("ZAPISANO", "SAVED"));
             tool_view_toast(msg, TOOL_TOAST_OK);
             if (s_list) {
                 refresh();                              /* the ✓ appears */
             }
             if (s_detail_saved) {
-                lv_label_set_text(s_detail_saved, "TAK");
+                lv_label_set_text(s_detail_saved, TR("TAK", "YES"));
             }
         } else if (err == ESP_ERR_INVALID_ARG) {
-            tool_view_toast("ZŁE HASŁO", TOOL_TOAST_ERR);
+            tool_view_toast(TR("ZŁE HASŁO", "WRONG PASSWORD"), TOOL_TOAST_ERR);
             if (known) {
                 ask_password();                         /* the password may have changed */
             }
         } else {
-            tool_view_toast(err == ESP_ERR_NOT_FOUND ? "BRAK SIECI" : "BRAK ODPOWIEDZI", TOOL_TOAST_ERR);
+            tool_view_toast(err == ESP_ERR_NOT_FOUND ? TR("BRAK SIECI", "NETWORK NOT FOUND") : TR("BRAK ODPOWIEDZI", "NO RESPONSE"), TOOL_TOAST_ERR);
         }
     }
     lvgl_port_unlock();
@@ -78,7 +78,7 @@ static void join_task(void *arg)
 static void start_join(bool use_known)
 {
     char msg[64];
-    snprintf(msg, sizeof(msg), "ŁĄCZENIE\n%s", s_target);
+    snprintf(msg, sizeof(msg), TR("ŁĄCZENIE\n%s", "CONNECTING\n%s"), s_target);
     tool_view_toast(msg, TOOL_TOAST_BUSY);
     s_use_known = use_known;
     s_joining = true;
@@ -96,7 +96,7 @@ static void password_cb(const char *text, void *user)
 static void ask_password(void)
 {
     char title[48];
-    snprintf(title, sizeof(title), "HASŁO: %s", s_target);
+    snprintf(title, sizeof(title), TR("HASŁO: %s", "PASSWORD: %s"), s_target);
     ring_kb_open(title, "", 63, password_cb, NULL);
 }
 
@@ -162,7 +162,7 @@ static void add_row(int idx)
 
     lv_obj_t *name = ui_theme_label(row, &font_hud_18, open ? ui_pal.main : ui_pal.secondary, "");
     if (!ap->ssid[0]) {
-        lv_label_set_text(name, "<ukryta>");
+        lv_label_set_text(name, TR("<ukryta>", "<hidden>"));
     } else {
         lv_label_set_text_fmt(name, "%s%s", wifi_link_is_known((const char *)ap->ssid) ? LV_SYMBOL_OK " " : "",
                               (const char *)ap->ssid);
@@ -253,7 +253,7 @@ static void act_save(void)
     char path[48];
     FILE *f = sd_store_csv_open("wifi", "ssid,bssid,kanal,rssi,zabezpieczenie,producent", path);
     if (!f) {
-        tool_view_toast("BRAK KARTY SD", TOOL_TOAST_ERR);
+        tool_view_toast(TR("BRAK KARTY SD", "NO SD CARD"), TOOL_TOAST_ERR);
         return;
     }
     for (int i = 0; i < s_count; i++) {
@@ -266,7 +266,7 @@ static void act_save(void)
     }
     fclose(f);
     char msg[80];
-    snprintf(msg, sizeof(msg), "ZAPISANO %u\n%s", s_count, path);
+    snprintf(msg, sizeof(msg), TR("ZAPISANO %u\n%s", "SAVED %u\n%s"), s_count, path);
     tool_view_toast(msg, TOOL_TOAST_OK);
 }
 
@@ -320,11 +320,11 @@ static void act_find(void)
 static void open_detail(void)
 {
     const wifi_ap_record_t *ap = &s_detail;
-    lv_obj_t *c = tool_view_open_custom(ap->ssid[0] ? (const char *)ap->ssid : "<ukryta>", detail_on_close);
+    lv_obj_t *c = tool_view_open_custom(ap->ssid[0] ? (const char *)ap->ssid : TR("<ukryta>", "<hidden>"), detail_on_close);
     lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_hor(c, 30, 0);
     lv_obj_set_style_pad_top(c, 10, 0);
-    tool_view_set_status("SIEĆ");
+    tool_view_set_status(TR("SIEĆ", "NETWORK"));
 
     char buf[40];
     snprintf(buf, sizeof(buf), "%02X:%02X:%02X:%02X:%02X:%02X", ap->bssid[0], ap->bssid[1], ap->bssid[2],
@@ -332,24 +332,24 @@ static void open_detail(void)
     detail_row(c, "BSSID", buf, NULL);
     char vendor[44];
     oui_lookup(ap->bssid, vendor, sizeof(vendor));
-    detail_row(c, "PRODUCENT", vendor[0] ? vendor : oui_available() ? "?" : "(brak oui.txt)", NULL);
+    detail_row(c, TR("PRODUCENT", "VENDOR"), vendor[0] ? vendor : oui_available() ? "?" : TR("(brak oui.txt)", "(no oui.txt)"), NULL);
     snprintf(buf, sizeof(buf), "%u", ap->primary);
-    detail_row(c, "KANAŁ", buf, NULL);
+    detail_row(c, TR("KANAŁ", "CHANNEL"), buf, NULL);
     snprintf(buf, sizeof(buf), "%d dBm", ap->rssi);
-    detail_row(c, "SYGNAŁ", buf, NULL);
-    detail_row(c, "ZABEZP.", auth_name(ap->authmode), NULL);
+    detail_row(c, TR("SYGNAŁ", "SIGNAL"), buf, NULL);
+    detail_row(c, TR("ZABEZP.", "SECURITY"), auth_name(ap->authmode), NULL);
     snprintf(buf, sizeof(buf), "%s%s%s%s", ap->phy_11b ? "b" : "", ap->phy_11g ? "g" : "", ap->phy_11n ? "n" : "",
              ap->phy_11ax ? "ax" : "");
-    detail_row(c, "TRYB", buf[0] ? buf : "?", NULL);
+    detail_row(c, TR("TRYB", "MODE"), buf[0] ? buf : "?", NULL);
     snprintf(buf, sizeof(buf), "%.2s", ap->country.cc);
-    detail_row(c, "KRAJ", buf[0] ? buf : "?", NULL);
-    detail_row(c, "ZAPISANA", ap->ssid[0] && wifi_link_is_known((const char *)ap->ssid) ? "TAK" : "NIE",
+    detail_row(c, TR("KRAJ", "COUNTRY"), buf[0] ? buf : "?", NULL);
+    detail_row(c, TR("ZAPISANA", "SAVED"), ap->ssid[0] && wifi_link_is_known((const char *)ap->ssid) ? TR("TAK", "YES") : TR("NIE", "NO"),
                &s_detail_saved);
 
     if (ap->ssid[0]) {
-        tool_view_add_action("POŁĄCZ", act_connect);
+        tool_view_add_action(TR("POŁĄCZ", "CONNECT"), act_connect);
     }
-    tool_view_add_action("SZUKAJ", act_find);
+    tool_view_add_action(TR("SZUKAJ", "FIND"), act_find);
 }
 
 void wifi_scan_open(void)
@@ -357,12 +357,12 @@ void wifi_scan_open(void)
     if (!s_aps) {
         s_aps = heap_caps_malloc(MAX_APS * sizeof(wifi_ap_record_t), MALLOC_CAP_SPIRAM);
     }
-    s_list = tool_view_open("WIFI SKAN", on_close);
-    tool_view_add_action("ZAPIS", act_save);
+    s_list = tool_view_open(TR("WIFI SKAN", "WIFI SCAN"), on_close);
+    tool_view_add_action(TR("ZAPIS", "SAVE"), act_save);
     if (s_count) {
         refresh();                              /* back from a detail: last results at once */
     } else {
-        tool_view_set_status("SKANOWANIE...");
+        tool_view_set_status(TR("SKANOWANIE...", "SCANNING..."));
     }
     s_running = true;
     if (!s_task) {

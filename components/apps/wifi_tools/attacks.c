@@ -71,11 +71,11 @@ static void add_incident(inc_type_t type, uint32_t count)
     sniff_fmt_mac(src, mac);
     oui_lookup(src, vendor, sizeof(vendor));
     if (type == INC_DEAUTH) {
-        snprintf(line, sizeof(line), "%02d:%02d DEAUTH CH%u  %lu/%ds\nod %s %s", t.tm_hour, t.tm_min, s_last_ch,
+        snprintf(line, sizeof(line), TR("%02d:%02d DEAUTH CH%u  %lu/%ds\nod %s %s", "%02d:%02d DEAUTH CH%u  %lu/%ds\nfrom %s %s"), t.tm_hour, t.tm_min, s_last_ch,
                  (unsigned long)count, WINDOW_S, mac, vendor);
         snprintf(title, sizeof(title), "Deauth na kanale %u", s_last_ch);
     } else {
-        snprintf(line, sizeof(line), "%02d:%02d BEACON SPAM  %lu nowych AP/%ds", t.tm_hour, t.tm_min,
+        snprintf(line, sizeof(line), TR("%02d:%02d BEACON SPAM  %lu nowych AP/%ds", "%02d:%02d BEACON SPAM  %lu new APs/%ds"), t.tm_hour, t.tm_min,
                  (unsigned long)count, WINDOW_S);
         snprintf(title, sizeof(title), "Beacon spam: %lu nowych sieci", (unsigned long)count);
     }
@@ -84,7 +84,7 @@ static void add_incident(inc_type_t type, uint32_t count)
     }
     lv_obj_t *l = ui_theme_label(s_list, &font_hud_18, ui_pal.main, line);
     lv_obj_move_to_index(l, 0);                         /* newest on top */
-    notif_add(NOTIF_TYPE_OTHER, "ATAKI", title, line);  /* banner + wake */
+    notif_add(NOTIF_TYPE_OTHER, TR("ATAKI", "ATTACKS"), title, line);  /* banner + wake */
 }
 
 static void ui_cb(lv_timer_t *t)
@@ -116,14 +116,14 @@ static void ui_cb(lv_timer_t *t)
     }
 
     const bool alarm = s_deauth_active || s_beacon_active;
-    lv_label_set_text(s_state, alarm ? (s_deauth_active ? LV_SYMBOL_WARNING " DEAUTH!" : LV_SYMBOL_WARNING " BEACON SPAM!")
-                      : learning ? "UCZĘ SIĘ OKOLICY..." : LV_SYMBOL_OK " SPOKÓJ");
+    lv_label_set_text(s_state, alarm ? (s_deauth_active ? TR(LV_SYMBOL_WARNING " DEAUTH!", LV_SYMBOL_WARNING " DEAUTH!") : TR(LV_SYMBOL_WARNING " BEACON SPAM!", LV_SYMBOL_WARNING " BEACON SPAM!"))
+                      : learning ? TR("UCZĘ SIĘ OKOLICY...", "LEARNING THE AREA...") : TR(LV_SYMBOL_OK " SPOKÓJ", LV_SYMBOL_OK " ALL QUIET"));
     lv_obj_set_style_text_color(s_state, alarm ? ui_pal.main : ui_pal.secondary, 0);
     lv_obj_set_style_opa(s_state, alarm && (s_sec % 2) ? LV_OPA_50 : LV_OPA_COVER, 0);
-    lv_label_set_text_fmt(s_counters, "DEAUTH %lu/%ds   NOWE AP %lu/%ds", (unsigned long)dw, WINDOW_S,
+    lv_label_set_text_fmt(s_counters, TR("DEAUTH %lu/%ds   NOWE AP %lu/%ds", "DEAUTH %lu/%ds   NEW AP %lu/%ds"), (unsigned long)dw, WINDOW_S,
                           (unsigned long)(learning ? 0 : nw), WINDOW_S);
     char status[48];
-    snprintf(status, sizeof(status), "CH %u  ::  ZNANE SIECI %d  ::  RAZEM DEAUTH %lu", sniff_hop_channel(),
+    snprintf(status, sizeof(status), TR("CH %u  ::  ZNANE SIECI %d  ::  RAZEM DEAUTH %lu", "CH %u  ::  KNOWN NETWORKS %d  ::  TOTAL DEAUTH %lu"), sniff_hop_channel(),
              s_bssid_cnt, (unsigned long)d);
     tool_view_set_status(status);
 }
@@ -145,7 +145,7 @@ void attacks_open(void)
     memset(s_hist_deauth, 0, sizeof(s_hist_deauth));
     memset(s_hist_new, 0, sizeof(s_hist_new));
 
-    lv_obj_t *c = tool_view_open_custom("ATAKI", on_close);
+    lv_obj_t *c = tool_view_open_custom(TR("ATAKI", "ATTACKS"), on_close);
     s_state = ui_theme_label(c, &font_hud_32, ui_pal.secondary, "");
     lv_obj_align(s_state, LV_ALIGN_TOP_MID, 0, 6);
     s_counters = ui_theme_label(c, &font_hud_18, ui_pal.secondary, "");
@@ -162,7 +162,7 @@ void attacks_open(void)
 
     tool_view_set_status("START...");
     if (wifi_link_promisc_start(WIFI_PROMIS_FILTER_MASK_MGMT, 1, rx_cb) != ESP_OK) {
-        tool_view_toast("WIFI ZAJĘTE", TOOL_TOAST_ERR);
+        tool_view_toast(TR("WIFI ZAJĘTE", "WIFI BUSY"), TOOL_TOAST_ERR);
     }
     s_hop = sniff_hop_start(DWELL_MS);
     s_ui = lv_timer_create(ui_cb, 1000, NULL);

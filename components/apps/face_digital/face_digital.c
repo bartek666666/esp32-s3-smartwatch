@@ -40,7 +40,9 @@ static int s_sun_yday = -1;
 static uint32_t s_ticks;
 static bool s_bat_low;
 
-static const char *const WDAY[] = {"ND", "PN", "WT", "ŚR", "CZ", "PT", "SB"};
+static const char *const WDAY_PL[] = {"ND", "PN", "WT", "ŚR", "CZ", "PT", "SB"};
+static const char *const WDAY_EN[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
+#define WDAY (ui_lang_en() ? WDAY_EN : WDAY_PL)
 
 static void draw_static(lv_layer_t *layer, void *user)
 {
@@ -134,14 +136,14 @@ static void update_sun(const struct tm *local, time_t now)
     if (sun.set.status == SUN_EV_OK) {
         snprintf(set, sizeof(set), "%02d:%02d", sun.set.minute / 60, sun.set.minute % 60);
     }
-    lv_label_set_text_fmt(s_sun_label, "WSCH %s · ZACH %s", rise, set);
+    lv_label_set_text_fmt(s_sun_label, TR("WSCH %s · ZACH %s", "RISE %s · SET %s"), rise, set);
 }
 
 static void update_battery(void)
 {
     const uint32_t mv = board_battery_mv();
     if (mv > BAT_USB_MV) {
-        lv_label_set_text(s_bat_label, "ZASILANIE USB");
+        lv_label_set_text(s_bat_label, TR("ZASILANIE USB", "USB POWER"));
         lv_obj_set_width(s_bat_fill, BAT_BAR_W - 4);
         s_bat_low = false;
         return;
@@ -164,7 +166,7 @@ static void tick_cb(lv_timer_t *t)
     if (!time_service_is_valid()) {
         lv_label_set_text(s_hhmm, "--:--");
         lv_label_set_text(s_sec, "");
-        lv_label_set_text(s_date, "USTAW CZAS");
+        lv_label_set_text(s_date, TR("USTAW CZAS", "SET TIME"));
         set_seconds(0);
         return;
     }
@@ -180,16 +182,16 @@ static void tick_cb(lv_timer_t *t)
     if (alarms_next(now, &next) && next - now < 24 * 3600) {
         struct tm at;
         localtime_r(&next, &at);
-        lv_label_set_text_fmt(s_alarm, "KROKI %lu   " LV_SYMBOL_BELL " %02d:%02d", (unsigned long)steps_today(),
+        lv_label_set_text_fmt(s_alarm, TR("KROKI %lu   " LV_SYMBOL_BELL " %02d:%02d", "STEPS %lu   " LV_SYMBOL_BELL " %02d:%02d"), (unsigned long)steps_today(),
                               at.tm_hour, at.tm_min);
     } else {
-        lv_label_set_text_fmt(s_alarm, "KROKI %lu", (unsigned long)steps_today());
+        lv_label_set_text_fmt(s_alarm, TR("KROKI %lu", "STEPS %lu"), (unsigned long)steps_today());
     }
     lv_label_set_text_fmt(s_sec, ":%02d", local.tm_sec);
     lv_label_set_text_fmt(s_date, "%s %02d.%02d.%04d", WDAY[local.tm_wday], local.tm_mday, local.tm_mon + 1,
                           local.tm_year + 1900);
     char week[12];
-    strftime(week, sizeof(week), "TYDZ %V", &local);
+    strftime(week, sizeof(week), TR("TYDZ %V", "WEEK %V"), &local);
     lv_label_set_text(s_week, week);
     set_seconds(local.tm_sec);
 }

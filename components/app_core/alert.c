@@ -106,7 +106,7 @@ void alert_show(const char *title, const char *text, void (*on_snooze)(void))
     lv_obj_align(s_text, LV_ALIGN_CENTER, 0, -50);
 
     if (on_snooze) {
-        button("DRZEMKA", 220, 50, ui_pal.secondary, snooze_cb);
+        button(TR("DRZEMKA", "SNOOZE"), 220, 50, ui_pal.secondary, snooze_cb);
         button("STOP", 220, 135, ui_pal.main, stop_cb);
     } else {
         button("STOP", 240, 80, ui_pal.main, stop_cb);

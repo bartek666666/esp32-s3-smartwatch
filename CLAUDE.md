@@ -90,6 +90,7 @@ components/apps/<nazwa>/    ← każda aplikacja/narzędzie osobnym komponentem 
 - Widok `tool_view` ma treść 12 px poniżej środka ekranu — elementy, które mają być na środku tarczy (pierścienie), wyrównywać z `-12`
 - Wersje host USB przypięte w `main/idf_component.yml` (usb ~1.1, usb_host_msc ~1.2) — nowsze nie budują się z tą migawką IDF
 - Nowy plik w `ui_theme/fonts/` wymaga `idf.py reconfigure` (file GLOB)
+- Napisy w UI zawsze dwujęzycznie: `TR("POLSKI", "ENGLISH")` (ui_theme.h, `settings_t.lang`); tablice statyczne = pary `_PL/_EN` + makro wyboru; etykiety menu `.label` + `.label_en`; `ble_decode` ma własne `ble_decode_en` (czyste C). Konsola i logi zostają po polsku. Literały sklejane z `LV_SYMBOL_*` muszą być w środku `TR(...)`
 - Pamięć LVGL: `LV_USE_CUSTOM_MALLOC` → `board_lv_mem.c` (`heap_caps_malloc` w PSRAM, fallback na internal). Zwykły malloc dawał obiekty <16 KB do RAM wewn. (154 → 203 KB wolnego po zmianie, FPS bez zmian). NIE wracać do wbudowanej puli TLSF — to wywaliło migrację w 03.2026
 
 ## Aktualny stan

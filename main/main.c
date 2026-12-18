@@ -8,6 +8,7 @@
 #include "ui_theme.h"
 #include "launcher.h"
 #include "quick_menu.h"
+#include "tool_view.h"
 #include "cli.h"
 #include "face_sun24.h"
 #include "face_digital.h"
@@ -26,6 +27,7 @@
 #include "files.h"
 #include "wifi_tools.h"
 #include "ble_tools.h"
+#include "ble_decode.h"
 #include "lan_tools.h"
 #include "hid_remote.h"
 #include "chrono.h"
@@ -63,6 +65,7 @@ static void apply_palette(const settings_t *s)
 
 /* Single place where settings turn into hardware/UI state. Runs in the LVGL context. */
 static void apply_boot_gestures(const settings_t *s);
+static void refresh_boot_names(void);
 
 static void on_settings(const settings_t *s)
 {
@@ -76,6 +79,13 @@ static void on_settings(const settings_t *s)
     }
     if (s->face != s_applied.face) {
         launcher_set_home(face_app(s->face));
+    }
+    if (s->lang != s_applied.lang) {
+        ui_theme_set_lang(s->lang);
+        ble_decode_en = s->lang;
+        refresh_boot_names();
+        tool_view_close();
+        launcher_rebuild_all();
     }
     apply_boot_gestures(s);
     s_applied = *s;
@@ -161,7 +171,7 @@ static void act_face(void)
 
 static const char *val_face(void)
 {
-    return settings_get()->face == SETTINGS_FACE_DIGITAL ? "CYFROWA" : "24H";
+    return settings_get()->face == SETTINGS_FACE_DIGITAL ? TR("CYFROWA", "DIGITAL") : "24H";
 }
 
 static void toggle_night(settings_t *s, void *ctx)
@@ -206,25 +216,25 @@ static const char *val_brightness(void)
 
 /* Tool folders (stage 5); empty slots are filled step by step */
 static const quick_menu_item_t s_menu_wifi[QUICK_MENU_SEGMENTS] = {
-    {.label = "SKAN", .action = act_wifi_scan},
-    {.label = "KANAŁY", .action = channels_open},
-    {.label = "PROBE", .action = probe_open},
-    {.label = "ATAKI", .action = attacks_open},
+    {.label = "SKAN", .label_en = "SCAN", .action = act_wifi_scan},
+    {.label = "KANAŁY", .label_en = "CHANNELS", .action = channels_open},
+    {.label = "PROBE", .label_en = "PROBE", .action = probe_open},
+    {.label = "ATAKI", .label_en = "ATTACKS", .action = attacks_open},
     {.label = NULL},
     {.label = NULL},
 };
 
 static const quick_menu_item_t s_menu_ble[QUICK_MENU_SEGMENTS] = {
-    {.label = "SKAN", .action = act_ble_scan},
-    {.label = "TRACKERY", .action = trackers_open},
-    {.label = "PILOT", .action = hid_remote_open},
+    {.label = "SKAN", .label_en = "SCAN", .action = act_ble_scan},
+    {.label = "TRACKERY", .label_en = "TRACKERS", .action = trackers_open},
+    {.label = "PILOT", .label_en = "REMOTE", .action = hid_remote_open},
     {.label = NULL},
     {.label = NULL},
     {.label = NULL},
 };
 
 static const quick_menu_item_t s_menu_net[QUICK_MENU_SEGMENTS] = {
-    {.label = "LAN SKAN", .action = lan_scan_open},
+    {.label = "LAN SKAN", .label_en = "LAN SCAN", .action = lan_scan_open},
     {.label = NULL},
     {.label = NULL},
     {.label = NULL},
@@ -233,8 +243,8 @@ static const quick_menu_item_t s_menu_net[QUICK_MENU_SEGMENTS] = {
 };
 
 static const quick_menu_item_t s_menu_usb[QUICK_MENU_SEGMENTS] = {
-    {.label = "DYSK", .action = act_usb_disk},
-    {.label = "PENDRIVE", .action = usb_pendrive_open},
+    {.label = "DYSK", .label_en = "DISK", .action = act_usb_disk},
+    {.label = "PENDRIVE", .label_en = "FLASH DRIVE", .action = usb_pendrive_open},
     {.label = NULL},
     {.label = NULL},
     {.label = NULL},
@@ -242,31 +252,31 @@ static const quick_menu_item_t s_menu_usb[QUICK_MENU_SEGMENTS] = {
 };
 
 static const quick_menu_item_t s_menu_tools[QUICK_MENU_SEGMENTS] = {
-    {.label = "STOPER", .action = stopwatch_open},
-    {.label = "MINUTNIK", .action = timer_open},
-    {.label = "BUDZIK", .action = alarm_app_open},
-    {.label = "PLIKI SD", .action = act_files},
-    {.label = "USB", .submenu = s_menu_usb},
-    {.label = "KROKI", .action = steps_app_open},
+    {.label = "STOPER", .label_en = "STOPWATCH", .action = stopwatch_open},
+    {.label = "MINUTNIK", .label_en = "TIMER", .action = timer_open},
+    {.label = "BUDZIK", .label_en = "ALARMS", .action = alarm_app_open},
+    {.label = "PLIKI SD", .label_en = "SD FILES", .action = act_files},
+    {.label = "USB", .label_en = "USB", .submenu = s_menu_usb},
+    {.label = "KROKI", .label_en = "STEPS", .action = steps_app_open},
 };
 
 static const quick_menu_item_t s_menu_apps[QUICK_MENU_SEGMENTS] = {
-    {.label = "MUZYKA", .action = act_music},
-    {.label = "INFO", .action = act_info},
-    {.label = "WIFI", .submenu = s_menu_wifi},
-    {.label = "BLE", .submenu = s_menu_ble},
-    {.label = "SIEĆ", .submenu = s_menu_net},
-    {.label = "NARZĘDZIA", .submenu = s_menu_tools},
+    {.label = "MUZYKA", .label_en = "MUSIC", .action = act_music},
+    {.label = "INFO", .label_en = "INFO", .action = act_info},
+    {.label = "WIFI", .label_en = "WIFI", .submenu = s_menu_wifi},
+    {.label = "BLE", .label_en = "BLE", .submenu = s_menu_ble},
+    {.label = "SIEĆ", .label_en = "NETWORK", .submenu = s_menu_net},
+    {.label = "NARZĘDZIA", .label_en = "TOOLS", .submenu = s_menu_tools},
 };
 
 /* clockwise from 9 o'clock: APLIKACJE, TARCZA (top), USTAWIENIA | JASNOŚĆ, LATARKA (bottom), NOC */
 static const quick_menu_item_t s_menu[QUICK_MENU_SEGMENTS] = {
-    {.label = "APLIKACJE", .submenu = s_menu_apps},
-    {.label = "TARCZA", .action = act_face, .value = val_face},
-    {.label = "USTAWIENIA", .action = act_settings},
-    {.label = "JASNOŚĆ", .action = act_brightness, .is_on = is_bright, .value = val_brightness},
-    {.label = "LATARKA", .action = act_flashlight},
-    {.label = "NOC", .action = act_night, .is_on = is_night},
+    {.label = "APLIKACJE", .label_en = "APPS", .submenu = s_menu_apps},
+    {.label = "TARCZA", .label_en = "FACE", .action = act_face, .value = val_face},
+    {.label = "USTAWIENIA", .label_en = "SETTINGS", .action = act_settings},
+    {.label = "JASNOŚĆ", .label_en = "BRIGHTNESS", .action = act_brightness, .is_on = is_bright, .value = val_brightness},
+    {.label = "LATARKA", .label_en = "TORCH", .action = act_flashlight},
+    {.label = "NOC", .label_en = "NIGHT", .action = act_night, .is_on = is_night},
 };
 
 /* New notification wakes the screen (the banner comes from notif_ui) */
@@ -289,7 +299,7 @@ static void alarm_show_async(void *arg)
 {
     char text[16];
     snprintf(text, sizeof(text), "%02u:%02u", s_ringing_alarm.hour, s_ringing_alarm.min);
-    alert_show("BUDZIK", text, alarm_snooze);
+    alert_show(TR("BUDZIK", "ALARM"), text, alarm_snooze);
 }
 
 static void on_alarm(const alarm_t *a)
@@ -303,21 +313,30 @@ static void on_alarm(const alarm_t *a)
 /* Alarm nobody answered: leave a trace in the notifications */
 static void alert_missed(const char *title)
 {
-    notif_add(NOTIF_TYPE_OTHER, "Zegarek", "Przegapiony alarm", title);
+    notif_add(NOTIF_TYPE_OTHER, "Zegarek", TR("Przegapiony alarm", "Missed alarm"), title);
 }
 
 /* BOOT long / double press actions, chosen in USTAWIENIA (settings_t.boot_long / boot_double) */
 static const struct {
-    const char *name;
+    const char *name;           /* Polish; also the console name for "open" */
+    const char *name_en;
     void (*fn)(void);
 } BOOT_ACTIONS[] = {
-    {"BRAK", NULL}, {"LATARKA", act_flashlight}, {"STOPER", stopwatch_open}, {"MINUTNIK", timer_open},
-    {"BUDZIK", alarm_app_open}, {"PILOT", hid_remote_open}, {"MUZYKA", act_music}, {"SKAN WIFI", act_wifi_scan},
-    {"SKAN BLE", act_ble_scan}, {"LAN SKAN", lan_scan_open}, {"TRACKERY", trackers_open}, {"PLIKI SD", act_files},
-    {"KROKI", steps_app_open},
+    {"BRAK", "NONE", NULL}, {"LATARKA", "TORCH", act_flashlight}, {"STOPER", "STOPWATCH", stopwatch_open},
+    {"MINUTNIK", "TIMER", timer_open}, {"BUDZIK", "ALARM", alarm_app_open}, {"PILOT", "REMOTE", hid_remote_open},
+    {"MUZYKA", "MUSIC", act_music}, {"SKAN WIFI", "WIFI SCAN", act_wifi_scan}, {"SKAN BLE", "BLE SCAN", act_ble_scan},
+    {"LAN SKAN", "LAN SCAN", lan_scan_open}, {"TRACKERY", "TRACKERS", trackers_open},
+    {"PLIKI SD", "SD FILES", act_files}, {"KROKI", "STEPS", steps_app_open},
 };
 #define BOOT_ACTION_CNT (sizeof(BOOT_ACTIONS) / sizeof(BOOT_ACTIONS[0]))
 static const char *s_boot_names[BOOT_ACTION_CNT];
+
+static void refresh_boot_names(void)
+{
+    for (size_t i = 0; i < BOOT_ACTION_CNT; i++) {
+        s_boot_names[i] = TR(BOOT_ACTIONS[i].name, BOOT_ACTIONS[i].name_en);
+    }
+}
 
 static void apply_boot_gestures(const settings_t *s)
 {
@@ -375,6 +394,8 @@ static void cfg_apply(settings_t *s, void *ctx)
         s->night = atoi(c->val1) != 0;
     } else if (strcmp(c->key, "timeout") == 0) {
         s->screen_timeout = atoi(c->val1);
+    } else if (strcmp(c->key, "lang") == 0) {
+        s->lang = atoi(c->val1) != 0;
     } else if (strcmp(c->key, "face") == 0) {
         s->face = atoi(c->val1);
     } else if (strcmp(c->key, "color") == 0 && c->val2) {
@@ -433,7 +454,8 @@ static int cmd_open(int argc, char **argv)
         launcher_open_panel();
     } else {
         size_t i = 0;
-        while (i < BOOT_ACTION_CNT && strcasecmp(BOOT_ACTIONS[i].name, name) != 0) {
+        while (i < BOOT_ACTION_CNT && strcasecmp(BOOT_ACTIONS[i].name, name) != 0 &&
+               strcasecmp(BOOT_ACTIONS[i].name_en, name) != 0) {
             i++;
         }
         if (i < BOOT_ACTION_CNT && BOOT_ACTIONS[i].fn) {
@@ -526,12 +548,12 @@ void app_main(void)
     screen_power_init();
 
     apply_palette(&s_applied);
+    ui_theme_set_lang(s_applied.lang);
+    ble_decode_en = s_applied.lang;
     launcher_register(face_app(s_applied.face));     /* home */
     launcher_register(&music_app);
     launcher_register(&info_app);
-    for (size_t i = 0; i < BOOT_ACTION_CNT; i++) {
-        s_boot_names[i] = BOOT_ACTIONS[i].name;
-    }
+    refresh_boot_names();
     settings_app_set_boot_actions(s_boot_names, BOOT_ACTION_CNT);
     launcher_register(&settings_app);
     quick_menu_set_items(s_menu);
@@ -553,7 +575,7 @@ void app_main(void)
 
     static const esp_console_cmd_t bench = {.command = "bench", .help = "Przewijanie karuzeli (pomiar FPS)", .func = cmd_bench};
     cli_register(&bench);
-    static const esp_console_cmd_t cfg = {.command = "cfg", .help = "Ustawienia: cfg [bright N|night 0/1|timeout S|face N|color RRGGBB RRGGBB|loc LAT LON]", .func = cmd_cfg};
+    static const esp_console_cmd_t cfg = {.command = "cfg", .help = "Ustawienia: cfg [bright N|night 0/1|timeout S|face N|lang 0/1|color RRGGBB RRGGBB|loc LAT LON]", .func = cmd_cfg};
     cli_register(&cfg);
     static const esp_console_cmd_t bat = {.command = "bat", .help = "Napięcie baterii", .func = cmd_bat};
     cli_register(&bat);

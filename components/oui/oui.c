@@ -1,3 +1,4 @@
+#include "ui_theme.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -71,7 +72,7 @@ const char *oui_lookup(const uint8_t mac[6], char *out, size_t size)
 {
     out[0] = '\0';
     if (mac[0] & 0x02) {
-        strlcpy(out, "LOSOWY", size);
+        strlcpy(out, TR("LOSOWY", "RANDOM"), size);
         return out;
     }
     const uint32_t oui = (uint32_t)mac[0] << 16 | mac[1] << 8 | mac[2];

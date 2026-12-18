@@ -117,7 +117,7 @@ void gauge_set(lv_obj_t *gauge, int rssi, bool valid)
     lv_arc_set_value(g->arc, s < RSSI_MIN ? RSSI_MIN : s > RSSI_MAX ? RSSI_MAX : s);
     if (++g->samples >= TREND_SAMPLES) {
         const int diff = (g->smooth_x4 - g->ref_x4) / 4;
-        lv_label_set_text(g->trend, diff >= TREND_DB ? LV_SYMBOL_UP " CIEPLEJ" : diff <= -TREND_DB ? LV_SYMBOL_DOWN " ZIMNIEJ" : "");
+        lv_label_set_text(g->trend, diff >= TREND_DB ? TR(LV_SYMBOL_UP " CIEPLEJ", LV_SYMBOL_UP " WARMER") : diff <= -TREND_DB ? TR(LV_SYMBOL_DOWN " ZIMNIEJ", LV_SYMBOL_DOWN " COLDER") : "");
         g->ref_x4 = g->smooth_x4;
         g->samples = 0;
     }

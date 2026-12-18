@@ -25,6 +25,8 @@ typedef struct {
     uint8_t raise_wake;         /* wake the screen when the wrist is raised */
     uint8_t aod;                /* always-on display instead of a dark screen */
     uint16_t step_goal;         /* daily steps */
+    /* v4 */
+    uint8_t lang;               /* 0 = Polish, 1 = English */
 } settings_t;
 
 #define SETTINGS_FACE_SUN24     0

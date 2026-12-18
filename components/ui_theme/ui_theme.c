@@ -8,6 +8,12 @@
 #define RING_GAP_DEG    3
 
 ui_palette_t ui_pal;
+bool ui_lang_en_flag;
+
+void ui_theme_set_lang(bool en)
+{
+    ui_lang_en_flag = en;
+}
 
 const uint32_t ui_color_presets[16] = {
     0xFF3B3B, 0xFF4D4D, 0xFF7A1A, 0xFFB000, 0xFFE14D, 0xB6FF3B, 0x39E66A, 0x3BFFB0,

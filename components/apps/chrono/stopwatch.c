@@ -41,9 +41,9 @@ static void set_label(lv_obj_t *btn, const char *text)
 
 static void update_buttons(void)
 {
-    set_label(s_btn_start, s_running ? "STOP" : "START");
-    set_label(s_btn_lap, s_running ? "OKRĄŻ." : "ZERUJ");
-    tool_view_set_status(s_running ? "LICZY" : elapsed_us() ? "ZATRZYMANY" : "GOTOWY");
+    set_label(s_btn_start, s_running ? TR("STOP", "STOP") : TR("START", "START"));
+    set_label(s_btn_lap, s_running ? TR("OKRĄŻ.", "LAP") : TR("ZERUJ", "RESET"));
+    tool_view_set_status(s_running ? TR("LICZY", "RUNNING") : elapsed_us() ? TR("ZATRZYMANY", "STOPPED") : TR("GOTOWY", "READY"));
 }
 
 static void add_lap_row(int i)
@@ -84,7 +84,7 @@ static void act_lap(void)
             s_laps[s_lap_cnt] = elapsed_us();
             add_lap_row(s_lap_cnt++);
         } else {
-            tool_view_toast("MAKS. 20 OKRĄŻEŃ", TOOL_TOAST_ERR);
+            tool_view_toast(TR("MAKS. 20 OKRĄŻEŃ", "MAX 20 LAPS"), TOOL_TOAST_ERR);
         }
     } else {
         s_acc_us = 0;
@@ -103,7 +103,7 @@ static void on_close(void)
 
 void stopwatch_open(void)
 {
-    lv_obj_t *c = tool_view_open_custom("STOPER", on_close);
+    lv_obj_t *c = tool_view_open_custom(TR("STOPER", "STOPWATCH"), on_close);
     s_time = ui_theme_label(c, &font_hud_clock_72, ui_pal.main, "00:00");
     lv_obj_align(s_time, LV_ALIGN_TOP_MID, -20, 10);
     s_cc = ui_theme_label(c, &font_hud_32, ui_pal.main, ".00");
@@ -122,8 +122,8 @@ void stopwatch_open(void)
         add_lap_row(i);
     }
 
-    s_btn_start = tool_view_add_action("START", act_start);
-    s_btn_lap = tool_view_add_action("ZERUJ", act_lap);
+    s_btn_start = tool_view_add_action(TR("START", "START"), act_start);
+    s_btn_lap = tool_view_add_action(TR("ZERUJ", "RESET"), act_lap);
     s_timer = lv_timer_create(ui_cb, UI_MS, NULL);
     update_buttons();
     ui_cb(s_timer);

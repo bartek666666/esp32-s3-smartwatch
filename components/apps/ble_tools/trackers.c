@@ -122,12 +122,12 @@ static void task(void *arg)
         portEXIT_CRITICAL(&s_lock);
         if (raise) {
             char title[48], text[96];
-            snprintf(title, sizeof(title), "%s obok od 15 min", ble_tracker_name(alert.kind));
+            snprintf(title, sizeof(title), TR("%s obok od 15 min", "%s nearby for 15 min"), ble_tracker_name(alert.kind));
             snprintf(text, sizeof(text), "Ten sam tracker jest przy Tobie od kwadransa.\n%02X:%02X:%02X:%02X:%02X:%02X  %d dBm",
                      alert.addr[5], alert.addr[4], alert.addr[3], alert.addr[2], alert.addr[1], alert.addr[0],
                      alert.rssi);
             ESP_LOGW(TAG, "%s", title);
-            notif_add(NOTIF_TYPE_OTHER, "TRACKERY", title, text);
+            notif_add(NOTIF_TYPE_OTHER, TR("TRACKERY", "TRACKERS"), title, text);
         }
     }
 }
@@ -160,7 +160,7 @@ static void add_row(const trk_t *t, TickType_t now)
     lv_label_set_text_fmt(r, "%d dBm", t->rssi);
     lv_obj_align(r, LV_ALIGN_TOP_RIGHT, 0, 0);
     lv_obj_t *i = ui_theme_label(row, &font_hud_18, ui_pal.secondary, "");
-    lv_label_set_text_fmt(i, "od %lu min  ::  %02X:%02X:%02X:%02X:%02X:%02X",
+    lv_label_set_text_fmt(i, TR("od %lu min  ::  %02X:%02X:%02X:%02X:%02X:%02X", "for %lu min  ::  %02X:%02X:%02X:%02X:%02X:%02X"),
                           (unsigned long)((now - t->first) / pdMS_TO_TICKS(60000)), t->addr[5], t->addr[4], t->addr[3],
                           t->addr[2], t->addr[1], t->addr[0]);
     lv_obj_set_style_text_opa(i, 170, 0);
@@ -180,13 +180,13 @@ static void refresh_cb(lv_timer_t *timer)
         add_row(&snap[i], now);
     }
     char status[48];
-    snprintf(status, sizeof(status), n ? "TRACKERÓW: %d" : "BRAK TRACKERÓW W POBLIŻU", n);
+    snprintf(status, sizeof(status), n ? TR("TRACKERÓW: %d", "TRACKERS: %d") : TR("BRAK TRACKERÓW W POBLIŻU", "NO TRACKERS NEARBY"), n);
     tool_view_set_status(status);
 }
 
 static void show_bg(void)
 {
-    lv_label_set_text(lv_obj_get_child(s_bg_btn, 0), s_bg ? "TŁO: WŁ" : "TŁO: WYŁ");
+    lv_label_set_text(lv_obj_get_child(s_bg_btn, 0), s_bg ? TR("TŁO: WŁ", "BG: ON") : TR("TŁO: WYŁ", "BG: OFF"));
 }
 
 static void act_bg(void)
@@ -208,8 +208,8 @@ static void on_close(void)
 
 void trackers_open(void)
 {
-    s_list = tool_view_open("TRACKERY", on_close);
-    s_bg_btn = tool_view_add_action("TŁO", act_bg);
+    s_list = tool_view_open(TR("TRACKERY", "TRACKERS"), on_close);
+    s_bg_btn = tool_view_add_action(TR("TŁO", "BG"), act_bg);
     show_bg();
     s_view = true;
     apply_scan();

@@ -12,6 +12,7 @@
 typedef struct quick_menu_item quick_menu_item_t;
 struct quick_menu_item {
     const char *label;              /* NULL = empty, dimmed segment (reserved slot) */
+    const char *label_en;           /* English label (TR) */
     void (*action)(void);
     bool (*is_on)(void);            /* toggle: lit state, menu stays open; NULL = shortcut, menu closes */
     const char *(*value)(void);     /* optional second line (e.g. "75%"), NULL = none */

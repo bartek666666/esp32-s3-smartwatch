@@ -25,7 +25,7 @@ typedef struct {
 
 static char s_path[PATH_LEN] = SD_STORE_ROOT;
 static char s_root[16] = SD_STORE_ROOT;  /* top folder of this browser: /sd or /usb */
-static const char *s_title = "PLIKI SD";
+static const char *s_title = "PLIKI SD";   /* set by files_open_at() */
 static void (*s_on_back)(void);         /* called when the list is left (not for the file view) */
 static bool s_to_file;                  /* list closed by opening the file view */
 static entry_t *s_entries;              /* PSRAM */
@@ -155,7 +155,7 @@ static void build_list(void)
     char status[PATH_LEN + 32];
     const char *rel = s_path + strlen(s_root);
     if (strcmp(s_root, SD_STORE_ROOT) == 0 && sd_store_space(&total, &free_b)) {
-        snprintf(status, sizeof(status), "%s  ::  WOLNE %llu MB", rel[0] ? rel : "/", (unsigned long long)(free_b >> 20));
+        snprintf(status, sizeof(status), TR("%s  ::  WOLNE %llu MB", "%s  ::  FREE %llu MB"), rel[0] ? rel : "/", (unsigned long long)(free_b >> 20));
     } else {
         snprintf(status, sizeof(status), "%s", rel[0] ? rel : "/");
     }
@@ -205,7 +205,7 @@ static void act_delete(void)
 {
     if (!s_confirm) {
         s_confirm = true;
-        lv_label_set_text(lv_obj_get_child(s_del_btn, 0), "NA PEWNO?");
+        lv_label_set_text(lv_obj_get_child(s_del_btn, 0), TR("NA PEWNO?", "SURE?"));
         return;
     }
     char full[PATH_LEN + NAME_LEN];
@@ -214,9 +214,9 @@ static void act_delete(void)
     if (ok) {
         tool_view_close();              /* back to the list */
     } else {
-        tool_view_toast(s_entries[s_sel].dir ? "FOLDER NIEPUSTY" : "BŁĄD USUWANIA", TOOL_TOAST_ERR);
+        tool_view_toast(s_entries[s_sel].dir ? TR("FOLDER NIEPUSTY", "FOLDER NOT EMPTY") : TR("BŁĄD USUWANIA", "DELETE FAILED"), TOOL_TOAST_ERR);
         s_confirm = false;
-        lv_label_set_text(lv_obj_get_child(s_del_btn, 0), "USUŃ");
+        lv_label_set_text(lv_obj_get_child(s_del_btn, 0), TR("USUŃ", "DELETE"));
     }
 }
 
@@ -229,7 +229,7 @@ static void open_file(void *arg)
     s_confirm = false;
     char sz[16];
     fmt_size(e->size, sz, sizeof(sz));
-    tool_view_set_status(e->dir ? "FOLDER" : sz);
+    tool_view_set_status(e->dir ? TR("FOLDER", "FOLDER") : sz);
 
     if (!e->dir && is_text(e->name)) {
         lv_obj_set_scrollable(c, true);
@@ -264,7 +264,7 @@ static void open_file(void *arg)
         lv_obj_t *l = ui_theme_label(c, &font_hud_24, ui_pal.secondary, e->dir ? LV_SYMBOL_DIRECTORY : LV_SYMBOL_FILE);
         lv_obj_center(l);
     }
-    s_del_btn = tool_view_add_action("USUŃ", act_delete);
+    s_del_btn = tool_view_add_action(TR("USUŃ", "DELETE"), act_delete);
 }
 
 void files_open_at(const char *root, const char *title, void (*on_back)(void))
@@ -285,9 +285,9 @@ void files_open_at(const char *root, const char *title, void (*on_back)(void))
 void files_open(void)
 {
     if (!sd_store_ready()) {
-        tool_view_open("PLIKI SD", NULL);
-        tool_view_toast("BRAK KARTY SD", TOOL_TOAST_ERR);
+        tool_view_open(TR("PLIKI SD", "SD FILES"), NULL);
+        tool_view_toast(TR("BRAK KARTY SD", "NO SD CARD"), TOOL_TOAST_ERR);
         return;
     }
-    files_open_at(SD_STORE_ROOT, "PLIKI SD", NULL);
+    files_open_at(SD_STORE_ROOT, TR("PLIKI SD", "SD FILES"), NULL);
 }

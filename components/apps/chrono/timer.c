@@ -37,7 +37,7 @@ static void expired_async(void *arg)
     s_left_us = 0;
     char text[16];
     snprintf(text, sizeof(text), "%02d:%02d", s_set_sec / 60, s_set_sec % 60);
-    alert_show("MINUTNIK", text, NULL);
+    alert_show(TR("MINUTNIK", "TIMER"), text, NULL);
 }
 
 static void tmr_cb(void *arg)
@@ -71,8 +71,8 @@ static void show(void)
     } else {
         lv_obj_add_flag(s_quick, LV_OBJ_FLAG_HIDDEN);
     }
-    lv_label_set_text(lv_obj_get_child(s_btn_start, 0), s_running ? "STOP" : "START");
-    tool_view_set_status(s_running ? "ODLICZA" : s_left_us ? "PAUZA" : "USTAW CZAS");
+    lv_label_set_text(lv_obj_get_child(s_btn_start, 0), s_running ? TR("STOP", "STOP") : TR("START", "START"));
+    tool_view_set_status(s_running ? TR("ODLICZA", "COUNTING") : s_left_us ? TR("PAUZA", "PAUSED") : TR("USTAW CZAS", "SET TIME"));
 }
 
 static void ui_cb(lv_timer_t *t)
@@ -113,7 +113,7 @@ static void act_start(void)
     } else {
         const int64_t l = left_us();
         if (l <= 0) {
-            tool_view_toast("USTAW CZAS", TOOL_TOAST_ERR);
+            tool_view_toast(TR("USTAW CZAS", "SET TIME"), TOOL_TOAST_ERR);
             return;
         }
         s_end_us = esp_timer_get_time() + l;
@@ -154,7 +154,7 @@ void timer_open(void)
         const esp_timer_create_args_t args = {.callback = tmr_cb, .name = "minutnik"};
         esp_timer_create(&args, &s_tmr);
     }
-    lv_obj_t *c = tool_view_open_custom("MINUTNIK", on_close);
+    lv_obj_t *c = tool_view_open_custom(TR("MINUTNIK", "TIMER"), on_close);
     s_ring = ring_picker_create(c, 266, 60, ring_cb, NULL);
     lv_obj_align(s_ring, LV_ALIGN_CENTER, 0, -CONTENT_Y);   /* centre of the dial, not of the content */
 
@@ -182,8 +182,8 @@ void timer_open(void)
         lv_obj_set_style_text_color(q, ui_pal.secondary, 0);
     }
 
-    s_btn_start = tool_view_add_action("START", act_start);
-    tool_view_add_action("ZERUJ", act_reset);
+    s_btn_start = tool_view_add_action(TR("START", "START"), act_start);
+    tool_view_add_action(TR("ZERUJ", "RESET"), act_reset);
     s_timer = lv_timer_create(ui_cb, UI_MS, NULL);
     show();
 }

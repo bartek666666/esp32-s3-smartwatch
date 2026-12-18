@@ -57,5 +57,18 @@ lv_obj_t *ui_theme_label(lv_obj_t *parent, const lv_font_t *font, lv_color_t col
 /* Thin bordered box (main color frame on translucent ink), not clickable. */
 lv_obj_t *ui_theme_frame(lv_obj_t *parent, int32_t w, int32_t h);
 
+/*
+ * UI language (settings_t.lang): every user-facing string is written next to its use as
+ * TR("POLSKI", "ENGLISH"). After a change the UI is rebuilt (launcher_rebuild_all), like after a
+ * palette change. Console and log messages stay Polish.
+ */
+extern bool ui_lang_en_flag;
+static inline bool ui_lang_en(void)
+{
+    return ui_lang_en_flag;
+}
+#define TR(pl, en)  (ui_lang_en() ? (en) : (pl))
+void ui_theme_set_lang(bool en);
+
 /* Polar helpers for round layouts; angle in degrees, 0 = 12 o'clock, clockwise. */
 lv_point_t ui_polar(int32_t radius, float angle_deg);

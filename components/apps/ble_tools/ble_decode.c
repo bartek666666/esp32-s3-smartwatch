@@ -12,6 +12,9 @@
 #define AD_SVC_DATA16   0x16
 #define AD_MFG          0xFF
 
+bool ble_decode_en;
+#define L(pl, en) (ble_decode_en ? (en) : (pl))
+
 static void add(char *out, size_t size, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
 
 #include <stdarg.h>
@@ -51,10 +54,10 @@ static const char *uuid16_name(uint16_t u)
 {
     switch (u) {
     case 0x180A: return "DEVICE INFO";
-    case 0x180D: return "TĘTNO";
-    case 0x180F: return "BATERIA";
-    case 0x1812: return "HID (KLAWIATURA/MYSZ)";
-    case 0x181A: return "ŚRODOWISKO";
+    case 0x180D: return L("TĘTNO", "HEART RATE");
+    case 0x180F: return L("BATERIA", "BATTERY");
+    case 0x1812: return L("HID (KLAWIATURA/MYSZ)", "HID (KEYBOARD/MOUSE)");
+    case 0x181A: return L("ŚRODOWISKO", "ENVIRONMENT");
     case 0x1826: return "FITNESS";
     case 0xFD5A: return "SAMSUNG SMARTTAG";
     case 0xFD6F: return "EXPOSURE NOTIFICATION";
@@ -117,9 +120,9 @@ static void decode_apple(const uint8_t *d, size_t n, char *out, size_t size)
                 p[16] << 8 | p[17], p[18] << 8 | p[19], (int8_t)p[20]);
         } else if (type == 0x07 && len >= 3) {
             const char *model = airpods_model(p[1] << 8 | p[2]);
-            add(out, size, "APPLE: %s\n", model ? model : "słuchawki Apple/Beats");
+            add(out, size, "APPLE: %s\n", model ? model : L("słuchawki Apple/Beats", "Apple/Beats headphones"));
         } else if (type == 0x12) {
-            add(out, size, "APPLE FIND MY%s\n", len >= 0x19 ? " (z dala od właściciela)" : "");
+            add(out, size, "APPLE FIND MY%s\n", len >= 0x19 ? L(" (z dala od właściciela)", " (away from owner)") : "");
         } else {
             add(out, size, "APPLE: %s\n", name ? name : "Continuity");
         }
@@ -156,11 +159,11 @@ static void decode_eddystone(const uint8_t *p, size_t n, char *out, size_t size)
         }
         add(out, size, "\n");
     } else if (p[0] == 0x20 && n >= 14) {
-        add(out, size, "EDDYSTONE TLM BAT %u mV  %d.%02u C\n  ADV %lu  CZAS %lu s\n", p[2] << 8 | p[3], (int8_t)p[4],
+        add(out, size, L("EDDYSTONE TLM BAT %u mV  %d.%02u C\n  ADV %lu  CZAS %lu s\n", "EDDYSTONE TLM BAT %u mV  %d.%02u C\n  ADV %lu  TIME %lu s\n"), p[2] << 8 | p[3], (int8_t)p[4],
             p[5] * 100 / 256, (unsigned long)((uint32_t)p[6] << 24 | p[7] << 16 | p[8] << 8 | p[9]),
             (unsigned long)(((uint32_t)p[10] << 24 | p[11] << 16 | p[12] << 8 | p[13]) / 10));
     } else {
-        add(out, size, "EDDYSTONE typ 0x%02X\n", p[0]);
+        add(out, size, L("EDDYSTONE typ 0x%02X\n", "EDDYSTONE type 0x%02X\n"), p[0]);
     }
 }
 
@@ -180,16 +183,16 @@ void ble_decode(const uint8_t *data, size_t len, char *out, size_t size)
             break;
         case AD_NAME_SHORT:
         case AD_NAME_FULL:
-            add(out, size, "NAZWA %.*s\n", (int)n, (const char *)p);
+            add(out, size, L("NAZWA %.*s\n", "NAME %.*s\n"), (int)n, (const char *)p);
             break;
         case AD_TX_POWER:
             if (n >= 1) {
-                add(out, size, "MOC TX %d dBm\n", (int8_t)p[0]);
+                add(out, size, L("MOC TX %d dBm\n", "TX POWER %d dBm\n"), (int8_t)p[0]);
             }
             break;
         case AD_APPEARANCE:
             if (n >= 2) {
-                add(out, size, "WYGLĄD 0x%04X\n", p[0] | p[1] << 8);
+                add(out, size, L("WYGLĄD 0x%04X\n", "APPEARANCE 0x%04X\n"), p[0] | p[1] << 8);
             }
             break;
         case AD_UUID16_MORE:
@@ -197,7 +200,7 @@ void ble_decode(const uint8_t *data, size_t len, char *out, size_t size)
             for (size_t j = 0; j + 1 < n; j += 2) {
                 const uint16_t u = p[j] | p[j + 1] << 8;
                 const char *name = uuid16_name(u);
-                add(out, size, "USŁUGA 0x%04X%s%s\n", u, name ? " " : "", name ? name : "");
+                add(out, size, L("USŁUGA 0x%04X%s%s\n", "SERVICE 0x%04X%s%s\n"), u, name ? " " : "", name ? name : "");
             }
             break;
         case AD_SVC_DATA16:
@@ -209,7 +212,7 @@ void ble_decode(const uint8_t *data, size_t len, char *out, size_t size)
                     add(out, size, "GOOGLE FAST PAIR model %02X%02X%02X\n", p[2], p[3], p[4]);
                 } else {
                     const char *name = uuid16_name(u);
-                    add(out, size, "DANE USŁUGI 0x%04X%s%s (%u B)\n", u, name ? " " : "", name ? name : "",
+                    add(out, size, L("DANE USŁUGI 0x%04X%s%s (%u B)\n", "SERVICE DATA 0x%04X%s%s (%u B)\n"), u, name ? " " : "", name ? name : "",
                         (unsigned)(n - 2));
                 }
             }
@@ -223,7 +226,7 @@ void ble_decode(const uint8_t *data, size_t len, char *out, size_t size)
                     add(out, size, "MICROSOFT SWIFT PAIR\n");
                 } else {
                     const char *name = ble_company_name(c);
-                    add(out, size, "PRODUCENT 0x%04X %s (%u B)\n", c, name, (unsigned)(n - 2));
+                    add(out, size, L("PRODUCENT 0x%04X %s (%u B)\n", "MANUFACTURER 0x%04X %s (%u B)\n"), c, name, (unsigned)(n - 2));
                 }
             }
             break;
@@ -275,7 +278,7 @@ const char *ble_tracker_name(ble_tracker_t t)
 {
     switch (t) {
     case BLE_TRACKER_FINDMY: return "APPLE FIND MY";
-    case BLE_TRACKER_FINDMY_SEPARATED: return "AIRTAG (BEZ WŁAŚCICIELA)";
+    case BLE_TRACKER_FINDMY_SEPARATED: return L("AIRTAG (BEZ WŁAŚCICIELA)", "AIRTAG (NO OWNER)");
     case BLE_TRACKER_SMARTTAG: return "SAMSUNG SMARTTAG";
     case BLE_TRACKER_TILE: return "TILE";
     case BLE_TRACKER_CHIPOLO: return "CHIPOLO";

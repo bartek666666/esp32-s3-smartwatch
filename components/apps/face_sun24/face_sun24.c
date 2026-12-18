@@ -33,7 +33,9 @@ static lv_obj_t *s_badge;
 static sun_times_t s_sun;
 static int s_sun_yday = -1;
 
-static const char *const WDAY[] = {"ND", "PN", "WT", "ŚR", "CZ", "PT", "SB"};
+static const char *const WDAY_PL[] = {"ND", "PN", "WT", "ŚR", "CZ", "PT", "SB"};
+static const char *const WDAY_EN[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
+#define WDAY (ui_lang_en() ? WDAY_EN : WDAY_PL)
 
 /* Dial angle for local minute-of-day: 0:00 at the bottom (90 deg in LVGL = 6 o'clock), clockwise */
 static int32_t minute_to_lv_deg(int minute)
@@ -171,7 +173,7 @@ static void update_sun(const struct tm *local, time_t now)
     if (s_sun.set.status == SUN_EV_OK) {
         snprintf(set, sizeof(set), "%02d:%02d", s_sun.set.minute / 60, s_sun.set.minute % 60);
     }
-    lv_label_set_text_fmt(s_sun_label, "WSCH %s  ZACH %s", rise, set);
+    lv_label_set_text_fmt(s_sun_label, TR("WSCH %s  ZACH %s", "RISE %s  SET %s"), rise, set);
     ESP_LOGI(TAG, "Słońce %04d-%02d-%02d: wschód %s, zachód %s, noc astro: %s", local->tm_year + 1900,
              local->tm_mon + 1, local->tm_mday, rise, set,
              s_sun.astro_dusk.status == SUN_EV_OK ? "tak" : "brak");
@@ -186,7 +188,7 @@ static void tick_cb(lv_timer_t *t)
 
     if (!time_service_is_valid()) {
         lv_label_set_text(s_time_label, "--:--");
-        lv_label_set_text(s_date_label, "USTAW CZAS");
+        lv_label_set_text(s_date_label, TR("USTAW CZAS", "SET TIME"));
         return;
     }
     if (local.tm_yday != s_sun_yday) {      /* first run, midnight, or time was set */

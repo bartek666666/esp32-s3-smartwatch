@@ -89,7 +89,7 @@ static void ui_cb(lv_timer_t *t)
         }
     }
     char status[48];
-    snprintf(status, sizeof(status), "CH %u  ::  SIECI %d  ::  NAJLUŹNIEJSZY %u", now, s_ap_cnt, best);
+    snprintf(status, sizeof(status), TR("CH %u  ::  SIECI %d  ::  NAJLUŹNIEJSZY %u", "CH %u  ::  NETWORKS %d  ::  QUIETEST %u"), now, s_ap_cnt, best);
     tool_view_set_status(status);
 }
 
@@ -109,7 +109,7 @@ void channels_open(void)
     s_ap_cnt = 0;
     s_last_ch = 0;
 
-    lv_obj_t *c = tool_view_open_custom("KANAŁY", on_close);
+    lv_obj_t *c = tool_view_open_custom(TR("KANAŁY", "CHANNELS"), on_close);
     const int32_t step = (360 - BAR_W) / (SNIFF_CHANNELS - 1);
     for (int ch = 1; ch <= SNIFF_CHANNELS; ch++) {
         const bool main_ch = ch == 1 || ch == 6 || ch == 11;
@@ -131,13 +131,13 @@ void channels_open(void)
         lv_label_set_text_fmt(n, "%d", ch);
         lv_obj_align_to(n, bar, LV_ALIGN_OUT_BOTTOM_MID, 0, 4);
     }
-    lv_obj_t *legend = ui_theme_label(c, &font_hud_18, ui_pal.secondary, "liczba sieci / ramki na sekundę");
+    lv_obj_t *legend = ui_theme_label(c, &font_hud_18, ui_pal.secondary, TR("liczba sieci / ramki na sekundę", "networks / frames per second"));
     lv_obj_set_style_text_opa(legend, 150, 0);
     lv_obj_align(legend, LV_ALIGN_TOP_MID, 0, 8);
 
     tool_view_set_status("START...");
     if (wifi_link_promisc_start(WIFI_PROMIS_FILTER_MASK_ALL, 1, rx_cb) != ESP_OK) {
-        tool_view_toast("WIFI ZAJĘTE", TOOL_TOAST_ERR);
+        tool_view_toast(TR("WIFI ZAJĘTE", "WIFI BUSY"), TOOL_TOAST_ERR);
     }
     s_hop = sniff_hop_start(DWELL_MS);
     s_ui = lv_timer_create(ui_cb, UI_MS / 4, NULL);    /* fast enough to catch every dwell end */

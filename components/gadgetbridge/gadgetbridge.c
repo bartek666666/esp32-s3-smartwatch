@@ -1,3 +1,4 @@
+#include "ui_theme.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -149,7 +150,7 @@ static void on_call(const gb_msg_t *m)
         const char *name = gb_get_str(m, "name", "");
         const char *number = gb_get_str(m, "number", "");
         notif_add_ext(NOTIF_TYPE_CALL, "Telefon", first_nonempty(name, number, "Nieznany"),
-                      "Połączenie przychodzące", CALL_EXT_ID);
+                      TR("Połączenie przychodzące", "Incoming call"), CALL_EXT_ID);
     } else {
         notif_delete_ext(CALL_EXT_ID);          /* accept / start / end / reject */
     }

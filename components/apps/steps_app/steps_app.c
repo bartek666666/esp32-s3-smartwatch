@@ -11,7 +11,9 @@
 #define CHART_H     100
 #define COL_W       34
 
-static const char *const DAY_SHORT[7] = {"ND", "PN", "WT", "ŚR", "CZ", "PT", "SB"};    /* tm_wday order */
+static const char *const DAY_PL[7] = {"ND", "PN", "WT", "ŚR", "CZ", "PT", "SB"};    /* tm_wday order */
+static const char *const DAY_EN[7] = {"SU", "MO", "TU", "WE", "TH", "FR", "SA"};
+#define DAY_SHORT (ui_lang_en() ? DAY_EN : DAY_PL)
 static const uint16_t GOALS[] = {4000, 6000, 8000, 10000, 12000, 15000};
 
 static lv_obj_t *s_count, *s_fill, *s_cols[8];
@@ -38,7 +40,7 @@ static void show(void)
     lv_obj_set_width(s_fill, LV_MAX(1, (BAR_W - 4) * LV_MIN(pct, 100) / 100));
     lv_obj_set_style_bg_color(s_fill, pct >= 100 ? ui_pal.secondary : ui_pal.main, 0);
     char status[48];
-    snprintf(status, sizeof(status), "CEL %lu  ::  %lu%%", (unsigned long)goal, (unsigned long)pct);
+    snprintf(status, sizeof(status), TR("CEL %lu  ::  %lu%%", "GOAL %lu  ::  %lu%%"), (unsigned long)goal, (unsigned long)pct);
     tool_view_set_status(status);
 
     /* columns: 6 days ago ... yesterday, today; scaled to the best day or the goal */
@@ -74,7 +76,7 @@ static void on_close(void)
 
 void steps_app_open(void)
 {
-    lv_obj_t *c = tool_view_open_custom("KROKI", on_close);
+    lv_obj_t *c = tool_view_open_custom(TR("KROKI", "STEPS"), on_close);
     s_count = ui_theme_label(c, &font_hud_clock_72, ui_pal.main, "0");
     lv_obj_align(s_count, LV_ALIGN_TOP_MID, 0, 0);
 
@@ -118,7 +120,7 @@ void steps_app_open(void)
         s_cols[i] = col;
     }
 
-    tool_view_add_action("CEL", act_goal);
+    tool_view_add_action(TR("CEL", "GOAL"), act_goal);
     s_timer = lv_timer_create(ui_cb, UI_MS, NULL);
     show();
 }

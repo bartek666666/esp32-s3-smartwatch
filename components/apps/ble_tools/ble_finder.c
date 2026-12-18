@@ -68,12 +68,12 @@ void ble_finder_open(const uint8_t addr[6], const char *name, void (*on_back)(vo
     s_ticks = 0;
     s_last = xTaskGetTickCount() - pdMS_TO_TICKS(LOST_MS);
     char title[48];
-    snprintf(title, sizeof(title), "SZUKAJ: %s", name[0] ? name : "BLE");
+    snprintf(title, sizeof(title), TR("SZUKAJ: %s", "FIND: %s"), name[0] ? name : "BLE");
     lv_obj_t *c = tool_view_open_custom(title, on_close);
     s_gauge = gauge_create(c, 250);
     lv_obj_center(s_gauge);
     if (ble_link_scan_subscribe(on_adv, false, 90) != ESP_OK) {     /* passive, max duty: many samples */
-        tool_view_toast("SKAN NIEDOSTĘPNY", TOOL_TOAST_ERR);
+        tool_view_toast(TR("SKAN NIEDOSTĘPNY", "SCAN UNAVAILABLE"), TOOL_TOAST_ERR);
     }
     s_timer = lv_timer_create(ui_cb, UI_MS, NULL);
 }

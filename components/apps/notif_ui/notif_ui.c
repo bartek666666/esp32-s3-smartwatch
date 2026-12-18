@@ -170,7 +170,7 @@ static void build(lv_obj_t *content)
         card(content, &n);
     }
     if (i == 0) {
-        lv_obj_t *empty = ui_theme_label(content, &font_hud_18, ui_pal.secondary, "BRAK POWIADOMIEŃ");
+        lv_obj_t *empty = ui_theme_label(content, &font_hud_18, ui_pal.secondary, TR("BRAK POWIADOMIEŃ", "NO NOTIFICATIONS"));
         lv_obj_set_style_pad_top(empty, 110, 0);
         return;
     }
@@ -184,7 +184,7 @@ static void build(lv_obj_t *content)
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_set_scrollable(btn, false);
     lv_obj_add_event_cb(btn, clear_cb, LV_EVENT_SHORT_CLICKED, NULL);
-    lv_obj_t *l = ui_theme_label(btn, &font_hud_24, ui_pal.main, "WYCZYŚĆ");
+    lv_obj_t *l = ui_theme_label(btn, &font_hud_24, ui_pal.main, TR("WYCZYŚĆ", "CLEAR ALL"));
     lv_obj_center(l);
 }
 

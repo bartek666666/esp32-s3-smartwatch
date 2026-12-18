@@ -49,8 +49,9 @@ static void disk_task(void *arg)
         err = tinyusb_driver_install(&cfg);
     }
     ESP_LOGI(TAG, "tryb dysku: %s", esp_err_to_name(err));
-    set_info(err == ESP_OK ? "PODŁĄCZ DO KOMPUTERA\n\nkarta SD widoczna jako dysk\n\n" LV_SYMBOL_CLOSE " / BOOT = koniec (restart)"
-             : "BŁĄD: brak karty lub USB");
+    set_info(err == ESP_OK ? TR("PODŁĄCZ DO KOMPUTERA\n\nkarta SD widoczna jako dysk\n\n" LV_SYMBOL_CLOSE " / BOOT = koniec (restart)",
+                                "CONNECT TO A COMPUTER\n\nthe SD card shows up as a drive\n\n" LV_SYMBOL_CLOSE " / BOOT = end (restart)")
+             : TR("BŁĄD: brak karty lub USB", "ERROR: no card or USB"));
     vTaskDelete(NULL);
 }
 
@@ -60,11 +61,11 @@ static void act_start(void)
         return;
     }
     if (!sd_store_ready()) {
-        tool_view_toast("BRAK KARTY SD", TOOL_TOAST_ERR);
+        tool_view_toast(TR("BRAK KARTY SD", "NO SD CARD"), TOOL_TOAST_ERR);
         return;
     }
     s_active = true;
-    set_info("URUCHAMIANIE...");
+    set_info(TR("URUCHAMIANIE...", "STARTING..."));
     xTaskCreate(disk_task, "usb_disk", 4096, NULL, 5, NULL);
 }
 
@@ -78,11 +79,11 @@ static void on_close(void)
 
 void usb_disk_open(void)
 {
-    lv_obj_t *c = tool_view_open_custom("DYSK USB", on_close);
-    tool_view_set_status("KARTA SD JAKO PENDRIVE");
+    lv_obj_t *c = tool_view_open_custom(TR("DYSK USB", "USB DISK"), on_close);
+    tool_view_set_status(TR("KARTA SD JAKO PENDRIVE", "SD CARD AS A USB DRIVE"));
     s_info = ui_theme_label(c, &font_hud_18, ui_pal.secondary,
-                            "Zegarek pokaże kartę SD\nw komputerze jak pendrive.\n\n"
-                            "Na czas trybu konsola USB\ni pliki na zegarku są\nniedostępne. Koniec = restart.");
+                            TR("Zegarek pokaże kartę SD\nw komputerze jak pendrive.\n\n"
+                            "Na czas trybu konsola USB\ni pliki na zegarku są\nniedostępne. Koniec = restart.", "The watch shows its SD card\nto a computer as a USB drive.\n\n" "While active, the USB console\nand files on the watch are\nunavailable. End = restart."));
     lv_obj_set_style_text_align(s_info, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_center(s_info);
     tool_view_add_action("START", act_start);
@@ -97,7 +98,7 @@ static msc_host_device_handle_t s_drive;
 static msc_host_vfs_handle_t s_vfs;
 static volatile bool s_mounted;
 static bool s_to_files;                 /* pendrive view closed by opening the file browser */
-static char s_drive_text[160] = "PODŁĄCZ PENDRIVE\n(przez zasilany hub / kabel Y)";
+static char s_drive_text[160];
 
 static FILE *s_log;
 static vprintf_like_t s_prev_vprintf;
@@ -180,7 +181,7 @@ static void drive_connected(uint8_t address)
              (unsigned long long)mb, esp_err_to_name(err));
     s_mounted = err == ESP_OK;
     snprintf(s_drive_text, sizeof(s_drive_text), "%s\n%s\n%llu MB\n\n%s", vendor[0] ? vendor : "?", product,
-             (unsigned long long)mb, s_mounted ? "PLIKI = przeglądaj" : "BŁĄD: brak systemu FAT?");
+             (unsigned long long)mb, s_mounted ? TR("PLIKI = przeglądaj", "FILES = browse") : TR("BŁĄD: brak systemu FAT?", "ERROR: no FAT file system?"));
     set_info(s_drive_text);
 }
 
@@ -196,7 +197,7 @@ static void drive_disconnected(void)
         s_drive = NULL;
     }
     ESP_LOGI(TAG, "pendrive odłączony");
-    snprintf(s_drive_text, sizeof(s_drive_text), "ODŁĄCZONO\n\nPODŁĄCZ PENDRIVE");
+    snprintf(s_drive_text, sizeof(s_drive_text), TR("ODŁĄCZONO\n\nPODŁĄCZ PENDRIVE", "DISCONNECTED\n\nPLUG IN A FLASH DRIVE"));
     set_info(s_drive_text);
 }
 
@@ -223,7 +224,7 @@ static void pendrive_task(void *arg)
     }
     ESP_LOGI(TAG, "host USB: %s", esp_err_to_name(err));
     if (err != ESP_OK) {
-        snprintf(s_drive_text, sizeof(s_drive_text), "BŁĄD HOSTA USB\n\n%s\n%s (0x%x)", step, esp_err_to_name(err), err);
+        snprintf(s_drive_text, sizeof(s_drive_text), TR("BŁĄD HOSTA USB\n\n%s\n%s (0x%x)", "USB HOST ERROR\n\n%s\n%s (0x%x)"), step, esp_err_to_name(err), err);
         set_info(s_drive_text);
         vTaskDelete(NULL);
     }
@@ -254,18 +255,20 @@ static void act_pendrive_start(void)
         return;
     }
     s_active = true;
-    set_info("URUCHAMIANIE HOSTA USB...");
+    strlcpy(s_drive_text, TR("PODŁĄCZ PENDRIVE\n(przez zasilany hub / kabel Y)",
+                             "PLUG IN A FLASH DRIVE\n(via a powered hub / Y cable)"), sizeof(s_drive_text));
+    set_info(TR("URUCHAMIANIE HOSTA USB...", "STARTING USB HOST..."));
     xTaskCreate(pendrive_task, "usb_pendrive", 4096, NULL, 5, NULL);
 }
 
 static void act_pendrive_files(void)
 {
     if (!s_mounted) {
-        tool_view_toast("BRAK PENDRIVE'A", TOOL_TOAST_ERR);
+        tool_view_toast(TR("BRAK PENDRIVE'A", "NO FLASH DRIVE"), TOOL_TOAST_ERR);
         return;
     }
     s_to_files = true;
-    files_open_at(USB_MOUNT, "PENDRIVE", pendrive_back);
+    files_open_at(USB_MOUNT, TR("PENDRIVE", "FLASH DRIVE"), pendrive_back);
 }
 
 static void pendrive_on_close(void)
@@ -280,23 +283,23 @@ static void pendrive_on_close(void)
 
 static void pendrive_build(void)
 {
-    lv_obj_t *c = tool_view_open_custom("PENDRIVE", pendrive_on_close);
-    tool_view_set_status(s_active ? "HOST USB" : "ZEGAREK CZYTA PENDRIVE");
+    lv_obj_t *c = tool_view_open_custom(TR("PENDRIVE", "FLASH DRIVE"), pendrive_on_close);
+    tool_view_set_status(s_active ? TR("HOST USB", "USB HOST") : TR("ZEGAREK CZYTA PENDRIVE", "WATCH READS A FLASH DRIVE"));
     s_info = ui_theme_label(c, &font_hud_18, ui_pal.secondary,
                             s_active ? s_drive_text
-                            : "Pendrive przez zasilany hub\nalbo kabel Y (zegarek nie\ndaje 5 V).\n\n"
-                              "Na czas trybu konsola USB\njest wyłączona. Koniec = restart.");
+                            : TR("Pendrive przez zasilany hub\nalbo kabel Y (zegarek nie\ndaje 5 V).\n\n"
+                              "Na czas trybu konsola USB\njest wyłączona. Koniec = restart.", "Flash drive via a powered hub\nor a Y cable (the watch gives\nno 5 V).\n\n" "While active, the USB console\nis off. End = restart."));
     lv_obj_set_style_text_align(s_info, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_center(s_info);
     tool_view_add_action("START", act_pendrive_start);
-    tool_view_add_action("PLIKI", act_pendrive_files);
+    tool_view_add_action(TR("PLIKI", "FILES"), act_pendrive_files);
 }
 
 void usb_pendrive_open(void)
 {
 
     if (s_active && !s_msc_events) {
-        tool_view_toast("TRYB DYSKU AKTYWNY", TOOL_TOAST_ERR);
+        tool_view_toast(TR("TRYB DYSKU AKTYWNY", "DISK MODE ACTIVE"), TOOL_TOAST_ERR);
         return;
     }
     pendrive_build();

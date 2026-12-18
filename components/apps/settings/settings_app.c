@@ -161,7 +161,7 @@ static lv_obj_t *stepper_row(lv_obj_t *list, const char *title, field_t f)
 /* ---------- tap-to-cycle rows ---------- */
 
 typedef enum {
-    T_FACE, T_NIGHT, T_TIMEOUT, T_RAISE, T_AOD, T_BOOT_LONG, T_BOOT_DOUBLE, T_COLOR_MAIN, T_COLOR_SEC, T_COLOR_RESET, T_CNT
+    T_LANG, T_FACE, T_NIGHT, T_TIMEOUT, T_RAISE, T_AOD, T_BOOT_LONG, T_BOOT_DOUBLE, T_COLOR_MAIN, T_COLOR_SEC, T_COLOR_RESET, T_CNT
 } toggle_t;
 
 static lv_obj_t *s_toggle_vals[T_CNT];
@@ -193,22 +193,23 @@ static int preset_index(uint32_t c)
 static void refresh_toggles(void)
 {
     const settings_t *s = settings_get();
-    lv_label_set_text(s_toggle_vals[T_FACE], s->face == SETTINGS_FACE_DIGITAL ? "CYFROWA" : "24H SŁOŃCE");
-    lv_label_set_text(s_toggle_vals[T_NIGHT], s->night ? "WŁ." : "WYŁ.");
+    lv_label_set_text(s_toggle_vals[T_FACE], s->face == SETTINGS_FACE_DIGITAL ? TR("CYFROWA", "DIGITAL") : TR("24H SŁOŃCE", "24H SUN"));
+    lv_label_set_text(s_toggle_vals[T_NIGHT], s->night ? TR("WŁ.", "ON") : TR("WYŁ.", "OFF"));
     if (s->screen_timeout) {
         lv_label_set_text_fmt(s_toggle_vals[T_TIMEOUT], "%u S", s->screen_timeout);
     } else {
-        lv_label_set_text(s_toggle_vals[T_TIMEOUT], "NIGDY");
+        lv_label_set_text(s_toggle_vals[T_TIMEOUT], TR("NIGDY", "NEVER"));
     }
-    lv_label_set_text(s_toggle_vals[T_RAISE], s->raise_wake ? "WŁ." : "WYŁ.");
-    lv_label_set_text(s_toggle_vals[T_AOD], s->aod ? "WŁ." : "WYŁ.");
+    lv_label_set_text(s_toggle_vals[T_LANG], s->lang ? "ENGLISH" : "POLSKI");
+    lv_label_set_text(s_toggle_vals[T_RAISE], s->raise_wake ? TR("WŁ.", "ON") : TR("WYŁ.", "OFF"));
+    lv_label_set_text(s_toggle_vals[T_AOD], s->aod ? TR("WŁ.", "ON") : TR("WYŁ.", "OFF"));
     lv_label_set_text(s_toggle_vals[T_BOOT_LONG], boot_name(s->boot_long));
     lv_label_set_text(s_toggle_vals[T_BOOT_DOUBLE], boot_name(s->boot_double));
     lv_label_set_text_fmt(s_toggle_vals[T_COLOR_MAIN], "#%06lX", (unsigned long)s->color_main);
     lv_obj_set_style_text_color(s_toggle_vals[T_COLOR_MAIN], lv_color_hex(s->color_main), 0);
     lv_label_set_text_fmt(s_toggle_vals[T_COLOR_SEC], "#%06lX", (unsigned long)s->color_secondary);
     lv_obj_set_style_text_color(s_toggle_vals[T_COLOR_SEC], lv_color_hex(s->color_secondary), 0);
-    lv_label_set_text(s_toggle_vals[T_COLOR_RESET], "DOMYŚLNE");
+    lv_label_set_text(s_toggle_vals[T_COLOR_RESET], TR("DOMYŚLNE", "DEFAULT"));
 }
 
 static void toggle_apply(settings_t *s, void *ctx)
@@ -225,6 +226,7 @@ static void toggle_apply(settings_t *s, void *ctx)
         break;
     }
     case T_RAISE: s->raise_wake = !s->raise_wake; break;
+    case T_LANG: s->lang = !s->lang; break;
     case T_AOD: s->aod = !s->aod; break;
     case T_BOOT_LONG: s->boot_long = s_boot_cnt ? (s->boot_long + 1) % s_boot_cnt : 0; break;
     case T_BOOT_DOUBLE: s->boot_double = s_boot_cnt ? (s->boot_double + 1) % s_boot_cnt : 0; break;
@@ -265,8 +267,8 @@ static void open_boot_list(void *arg)
 {
     s_pick_for = (toggle_t)(intptr_t)arg;
     const uint8_t cur = s_pick_for == T_BOOT_LONG ? settings_get()->boot_long : settings_get()->boot_double;
-    lv_obj_t *list = tool_view_open(s_pick_for == T_BOOT_LONG ? "BOOT DŁUGIE" : "BOOT PODWÓJNE", NULL);
-    tool_view_set_status("WYBIERZ AKCJĘ");
+    lv_obj_t *list = tool_view_open(s_pick_for == T_BOOT_LONG ? TR("BOOT DŁUGIE", "BOOT LONG") : TR("BOOT PODWÓJNE", "BOOT DOUBLE"), NULL);
+    tool_view_set_status(TR("WYBIERZ AKCJĘ", "CHOOSE ACTION"));
     for (int i = 0; i < s_boot_cnt; i++) {
         lv_obj_t *row = lv_obj_create(list);
         lv_obj_remove_style_all(row);
@@ -318,7 +320,7 @@ static void slider_cb(lv_event_t *e)
 
 static void brightness_row(lv_obj_t *list)
 {
-    lv_obj_t *row = row_create(list, "JASNOŚĆ");
+    lv_obj_t *row = row_create(list, TR("JASNOŚĆ", "BRIGHTNESS"));
     lv_obj_t *sl = lv_slider_create(row);
     lv_obj_set_size(sl, ROW_W - 20, 14);
     lv_obj_align(sl, LV_ALIGN_BOTTOM_MID, 0, -12);
@@ -347,7 +349,7 @@ static void settings_create(lv_obj_t *root)
 {
     ui_theme_bg_create(root, NULL, NULL);
 
-    lv_obj_t *title = ui_theme_label(root, &font_hud_24, ui_pal.main, "// USTAWIENIA");
+    lv_obj_t *title = ui_theme_label(root, &font_hud_24, ui_pal.main, TR("// USTAWIENIA", "// SETTINGS"));
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 34);
 
     lv_obj_t *list = lv_obj_create(root);
@@ -362,24 +364,26 @@ static void settings_create(lv_obj_t *root)
     lv_obj_set_scroll_snap_y(list, LV_SCROLL_SNAP_CENTER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
 
-    toggle_row(list, "TARCZA", T_FACE);
+    toggle_row(list, TR("JĘZYK", "LANGUAGE"), T_LANG);
+
+    toggle_row(list, TR("TARCZA", "FACE"), T_FACE);
     brightness_row(list);
-    toggle_row(list, "TRYB NOCNY", T_NIGHT);
-    toggle_row(list, "WYGASZANIE", T_TIMEOUT);
-    toggle_row(list, "PODNIESIENIE", T_RAISE);
-    toggle_row(list, "ZAWSZE WŁ. (AOD)", T_AOD);
-    toggle_row(list, "BOOT DŁUGIE", T_BOOT_LONG);
-    toggle_row(list, "BOOT PODWÓJNE", T_BOOT_DOUBLE);
-    s_time_vals[F_HOUR] = stepper_row(list, "GODZINA", F_HOUR);
-    s_time_vals[F_MIN] = stepper_row(list, "MINUTA", F_MIN);
-    s_time_vals[F_DAY] = stepper_row(list, "DZIEŃ", F_DAY);
-    s_time_vals[F_MON] = stepper_row(list, "MIESIĄC", F_MON);
-    s_time_vals[F_YEAR] = stepper_row(list, "ROK", F_YEAR);
-    s_loc_vals[0] = stepper_row(list, "SZEROKOŚĆ GEO.", F_LAT);
-    s_loc_vals[1] = stepper_row(list, "DŁUGOŚĆ GEO.", F_LON);
-    toggle_row(list, "KOLOR GŁÓWNY", T_COLOR_MAIN);
-    toggle_row(list, "KOLOR DANYCH", T_COLOR_SEC);
-    toggle_row(list, "RESET KOLORÓW", T_COLOR_RESET);
+    toggle_row(list, TR("TRYB NOCNY", "NIGHT MODE"), T_NIGHT);
+    toggle_row(list, TR("WYGASZANIE", "SCREEN TIMEOUT"), T_TIMEOUT);
+    toggle_row(list, TR("PODNIESIENIE", "RAISE TO WAKE"), T_RAISE);
+    toggle_row(list, TR("ZAWSZE WŁ. (AOD)", "ALWAYS ON (AOD)"), T_AOD);
+    toggle_row(list, TR("BOOT DŁUGIE", "BOOT LONG"), T_BOOT_LONG);
+    toggle_row(list, TR("BOOT PODWÓJNE", "BOOT DOUBLE"), T_BOOT_DOUBLE);
+    s_time_vals[F_HOUR] = stepper_row(list, TR("GODZINA", "HOUR"), F_HOUR);
+    s_time_vals[F_MIN] = stepper_row(list, TR("MINUTA", "MINUTE"), F_MIN);
+    s_time_vals[F_DAY] = stepper_row(list, TR("DZIEŃ", "DAY"), F_DAY);
+    s_time_vals[F_MON] = stepper_row(list, TR("MIESIĄC", "MONTH"), F_MON);
+    s_time_vals[F_YEAR] = stepper_row(list, TR("ROK", "YEAR"), F_YEAR);
+    s_loc_vals[0] = stepper_row(list, TR("SZEROKOŚĆ GEO.", "LATITUDE"), F_LAT);
+    s_loc_vals[1] = stepper_row(list, TR("DŁUGOŚĆ GEO.", "LONGITUDE"), F_LON);
+    toggle_row(list, TR("KOLOR GŁÓWNY", "MAIN COLOUR"), T_COLOR_MAIN);
+    toggle_row(list, TR("KOLOR DANYCH", "DATA COLOUR"), T_COLOR_SEC);
+    toggle_row(list, TR("RESET KOLORÓW", "RESET COLOURS"), T_COLOR_RESET);
 
     refresh_toggles();
     refresh_time();

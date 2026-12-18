@@ -119,7 +119,7 @@ static void add_row(const client_t *c)
     sniff_fmt_mac(c->mac, mac);
     snprintf(head, sizeof(head), "%s%s%s", c->vendor[0] ? c->vendor : mac, c->vendor[0] ? "  " : "",
              c->vendor[0] ? mac + 9 : "");
-    lv_obj_t *n = ui_theme_label(row, &font_hud_18, strcmp(c->vendor, "LOSOWY") ? ui_pal.main : ui_pal.secondary, head);
+    lv_obj_t *n = ui_theme_label(row, &font_hud_18, strcmp(c->vendor, TR("LOSOWY", "RANDOM")) ? ui_pal.main : ui_pal.secondary, head);
     lv_label_set_long_mode(n, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_width(n, ROW_W - 80);
     lv_obj_align(n, LV_ALIGN_TOP_LEFT, 0, 0);
@@ -156,7 +156,7 @@ static void ui_cb(lv_timer_t *t)
     lv_obj_update_layout(s_list);
     lv_obj_scroll_to_y(s_list, y, LV_ANIM_OFF);
     char status[48];
-    snprintf(status, sizeof(status), "CH %u  ::  URZĄDZEŃ %d  ::  PROBE %lu", sniff_hop_channel(), s_client_cnt,
+    snprintf(status, sizeof(status), TR("CH %u  ::  URZĄDZEŃ %d  ::  PROBE %lu", "CH %u  ::  DEVICES %d  ::  PROBE %lu"), sniff_hop_channel(), s_client_cnt,
              (unsigned long)s_total);
     tool_view_set_status(status);
 }
@@ -166,7 +166,7 @@ static void act_save(void)
     char path[48];
     FILE *f = sd_store_csv_open("probe", "mac,producent,rssi,zapytania,szukane_sieci", path);
     if (!f) {
-        tool_view_toast("BRAK KARTY SD", TOOL_TOAST_ERR);
+        tool_view_toast(TR("BRAK KARTY SD", "NO SD CARD"), TOOL_TOAST_ERR);
         return;
     }
     for (int i = 0; i < s_client_cnt; i++) {
@@ -181,7 +181,7 @@ static void act_save(void)
     }
     fclose(f);
     char msg[80];
-    snprintf(msg, sizeof(msg), "ZAPISANO %d\n%s", s_client_cnt, path);
+    snprintf(msg, sizeof(msg), TR("ZAPISANO %d\n%s", "SAVED %d\n%s"), s_client_cnt, path);
     tool_view_toast(msg, TOOL_TOAST_OK);
 }
 
@@ -204,10 +204,10 @@ void probe_open(void)
     s_client_cnt = 0;
     s_total = 0;
     s_list = tool_view_open("PROBE", on_close);
-    tool_view_add_action("ZAPIS", act_save);
+    tool_view_add_action(TR("ZAPIS", "SAVE"), act_save);
     tool_view_set_status("START...");
     if (wifi_link_promisc_start(WIFI_PROMIS_FILTER_MASK_MGMT, 1, rx_cb) != ESP_OK) {
-        tool_view_toast("WIFI ZAJĘTE", TOOL_TOAST_ERR);
+        tool_view_toast(TR("WIFI ZAJĘTE", "WIFI BUSY"), TOOL_TOAST_ERR);
     }
     s_hop = sniff_hop_start(DWELL_MS);
     s_ui = lv_timer_create(ui_cb, UI_MS, NULL);

@@ -20,6 +20,11 @@
 #define MAX_DEPTH       3
 
 static const quick_menu_item_t *s_root;
+
+static const char *label_of(const quick_menu_item_t *it)
+{
+    return ui_lang_en() && it->label_en ? it->label_en : it->label;
+}
 static const quick_menu_item_t *s_items;    /* current level */
 static const quick_menu_item_t *s_stack[MAX_DEPTH];     /* parents of the current level */
 static const char *s_names[MAX_DEPTH + 1];
@@ -76,11 +81,11 @@ static void refresh(void)
         if (!it->label) {
             lv_label_set_text(s_label[i], "");
         } else if (it->submenu) {
-            lv_label_set_text_fmt(s_label[i], "%s\n" LV_SYMBOL_RIGHT, it->label);
+            lv_label_set_text_fmt(s_label[i], "%s\n" LV_SYMBOL_RIGHT, label_of(it));
         } else if (it->value) {
-            lv_label_set_text_fmt(s_label[i], "%s\n%s", it->label, it->value());
+            lv_label_set_text_fmt(s_label[i], "%s\n%s", label_of(it), it->value());
         } else {
-            lv_label_set_text(s_label[i], it->label);
+            lv_label_set_text(s_label[i], label_of(it));
         }
     }
 }
@@ -128,7 +133,7 @@ static void click_cb(lv_event_t *e)
     if (it->submenu) {
         if (s_depth < MAX_DEPTH) {
             s_stack[s_depth++] = s_items;
-            s_names[s_depth] = it->label;
+            s_names[s_depth] = label_of(it);
             s_items = it->submenu;
             refresh();
         }
@@ -173,7 +178,7 @@ void quick_menu_open(void)
     }
     s_items = s_root;
     s_depth = 0;
-    s_names[0] = "MENU";
+    s_names[0] = TR("MENU", "MENU");
     s_overlay = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s_overlay);
     lv_obj_set_size(s_overlay, UI_SCREEN_SIZE, UI_SCREEN_SIZE);

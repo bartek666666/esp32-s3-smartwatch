@@ -336,10 +336,10 @@ static void port_ui_cb(lv_timer_t *t)
     s_port_shown = open;
     char status[48];
     if (s_port_running) {
-        snprintf(status, sizeof(status), "%s %d%%  ::  OTWARTE %d", s_port_full ? "PEŁNY" : "PORTY",
+        snprintf(status, sizeof(status), TR("%s %d%%  ::  OTWARTE %d", "%s %d%%  ::  OPEN %d"), s_port_full ? TR("PEŁNY", "FULL") : TR("PORTY", "PORTS"),
                  done * 100 / s_port_total, open);
     } else {
-        snprintf(status, sizeof(status), open ? "GOTOWE  ::  OTWARTE %d z %d" : "GOTOWE  ::  BRAK OTWARTYCH (%d/%d)",
+        snprintf(status, sizeof(status), open ? TR("GOTOWE  ::  OTWARTE %d z %d", "DONE  ::  OPEN %d of %d") : TR("GOTOWE  ::  BRAK OTWARTYCH (%d/%d)", "DONE  ::  NONE OPEN (%d/%d)"),
                  open, done);
     }
     tool_view_set_status(status);
@@ -357,14 +357,14 @@ static void port_start(bool full)
     s_port_shown = 0;
     lv_obj_clean(s_port_list);
     s_port_running = true;
-    tool_view_set_status(full ? "PEŁNY..." : "PORTY...");
+    tool_view_set_status(full ? TR("PEŁNY...", "FULL...") : TR("PORTY...", "PORTS..."));
     xTaskCreate(port_task, "ports", 3584, NULL, 3, &s_port_task);
 }
 
 static void full_cb(void)
 {
     if (s_port_running) {
-        tool_view_toast("SKAN W TOKU", TOOL_TOAST_ERR);
+        tool_view_toast(TR("SKAN W TOKU", "SCAN RUNNING"), TOOL_TOAST_ERR);
         return;
     }
     port_start(true);
@@ -393,7 +393,7 @@ static void open_ports(void *arg)
     s_replaced = true;
     s_port_list = tool_view_open(title, port_on_close);
     s_replaced = false;
-    tool_view_add_action("PEŁNY", full_cb);
+    tool_view_add_action(TR("PEŁNY", "FULL"), full_cb);
     port_start(false);
     s_port_timer = lv_timer_create(port_ui_cb, 300, NULL);
 }
@@ -419,7 +419,7 @@ static void add_row(int idx)
     lv_obj_set_scrollable(row, false);
     lv_obj_add_event_cb(row, row_cb, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)idx);
 
-    const char *tag = h->ip == s_self ? "  [ZEGAREK]" : h->ip == s_gw ? "  [ROUTER]" : "";
+    const char *tag = h->ip == s_self ? TR("  [ZEGAREK]", "  [WATCH]") : h->ip == s_gw ? "  [ROUTER]" : "";
     lv_obj_t *top = ui_theme_label(row, &font_hud_18, ui_pal.main, "");
     lv_label_set_text_fmt(top, "%lu.%lu.%lu.%lu%s", (unsigned long)(h->ip >> 24), (unsigned long)(h->ip >> 16 & 0xFF),
                           (unsigned long)(h->ip >> 8 & 0xFF), (unsigned long)(h->ip & 0xFF), tag);
@@ -443,19 +443,19 @@ static void lan_ui_cb(lv_timer_t *t)
     char status[64];
     switch (s_phase) {
     case PH_CONNECT:
-        snprintf(status, sizeof(status), "ŁĄCZENIE: %s...", s_ssid);
+        snprintf(status, sizeof(status), TR("ŁĄCZENIE: %s...", "CONNECTING: %s..."), s_ssid);
         break;
     case PH_SWEEP:
         snprintf(status, sizeof(status), "%s  ::  ARP %d/%d  ::  %d", s_ssid, s_progress, s_total, s_host_cnt);
         break;
     case PH_NAMES:
-        snprintf(status, sizeof(status), "NAZWY %d/%d", s_progress, s_host_cnt);
+        snprintf(status, sizeof(status), TR("NAZWY %d/%d", "NAMES %d/%d"), s_progress, s_host_cnt);
         break;
     case PH_DONE:
-        snprintf(status, sizeof(status), "%s  ::  URZĄDZEŃ %d", s_ssid, s_host_cnt);
+        snprintf(status, sizeof(status), TR("%s  ::  URZĄDZEŃ %d", "%s  ::  DEVICES %d"), s_ssid, s_host_cnt);
         break;
     case PH_FAIL:
-        snprintf(status, sizeof(status), "NIE POŁĄCZONO: %s", s_ssid);
+        snprintf(status, sizeof(status), TR("NIE POŁĄCZONO: %s", "NOT CONNECTED: %s"), s_ssid);
         break;
     }
     tool_view_set_status(status);
@@ -478,7 +478,7 @@ static void act_save(void)
     char path[48];
     FILE *f = sd_store_csv_open("lan", "ip,mac,producent,nazwa", path);
     if (!f) {
-        tool_view_toast("BRAK KARTY SD", TOOL_TOAST_ERR);
+        tool_view_toast(TR("BRAK KARTY SD", "NO SD CARD"), TOOL_TOAST_ERR);
         return;
     }
     for (int i = 0; i < s_host_cnt; i++) {
@@ -489,7 +489,7 @@ static void act_save(void)
     }
     fclose(f);
     char msg[80];
-    snprintf(msg, sizeof(msg), "ZAPISANO %d\n%s", s_host_cnt, path);
+    snprintf(msg, sizeof(msg), TR("ZAPISANO %d\n%s", "SAVED %d\n%s"), s_host_cnt, path);
     tool_view_toast(msg, TOOL_TOAST_OK);
 }
 
@@ -506,8 +506,8 @@ static void lan_on_close(void)
 
 static void open_lan_view(bool keep)
 {
-    s_list = tool_view_open("LAN SKAN", lan_on_close);
-    tool_view_add_action("ZAPIS", act_save);
+    s_list = tool_view_open(TR("LAN SKAN", "LAN SCAN"), lan_on_close);
+    tool_view_add_action(TR("ZAPIS", "SAVE"), act_save);
     s_shown_cnt = -1;
     s_timer = lv_timer_create(lan_ui_cb, 500, NULL);
     lan_ui_cb(s_timer);
@@ -589,7 +589,7 @@ static void pick_show(void *arg)
         start_session(ssid);            /* only one choice: go straight in */
         return;
     }
-    tool_view_set_status(known ? "WYBIERZ SIEĆ" : "BRAK ZNANEJ SIECI W ZASIĘGU");
+    tool_view_set_status(known ? TR("WYBIERZ SIEĆ", "CHOOSE NETWORK") : TR("BRAK ZNANEJ SIECI W ZASIĘGU", "NO KNOWN NETWORK IN RANGE"));
 }
 
 static void pick_task(void *arg)
@@ -620,8 +620,8 @@ void lan_scan_open(void)
     if (s_running || s_worker || s_pick_task) {
         return;                         /* previous session still closing */
     }
-    s_pick_list = tool_view_open("LAN: SIEĆ", pick_on_close);
+    s_pick_list = tool_view_open(TR("LAN: SIEĆ", "LAN: NETWORK"), pick_on_close);
     s_pick_open = true;
-    tool_view_set_status("SZUKANIE ZNANYCH SIECI...");
+    tool_view_set_status(TR("SZUKANIE ZNANYCH SIECI...", "LOOKING FOR KNOWN NETWORKS..."));
     xTaskCreate(pick_task, "lan_pick", 3072, NULL, 3, &s_pick_task);
 }
