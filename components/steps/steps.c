@@ -37,6 +37,7 @@ static bool s_above;
 static TickType_t s_last_step;
 static int s_pending;                   /* steps of a walk not confirmed yet */
 static float s_last_mag;
+static void (*s_hook)(const float acc[3]);
 
 static void save(void)
 {
@@ -108,6 +109,9 @@ static void sample(void)
 {
     float acc[3], gyro[3];
     qmi8658_read_xyz(acc, gyro);
+    if (s_hook) {
+        s_hook(acc);
+    }
     const float mag = sqrtf(acc[0] * acc[0] + acc[1] * acc[1] + acc[2] * acc[2]);
     s_last_mag = mag;
     s_base += (mag - s_base) * 0.04f;
@@ -213,4 +217,9 @@ void steps_give_back(uint32_t n)
     taskENTER_CRITICAL(&s_lock);
     s_st.unsent += n;
     taskEXIT_CRITICAL(&s_lock);
+}
+
+void steps_set_sample_hook(void (*hook)(const float acc[3]))
+{
+    s_hook = hook;
 }

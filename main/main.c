@@ -413,16 +413,16 @@ void app_main(void)
     launcher_register(face_app(s_applied.face));     /* home */
     launcher_register(&music_app);
     launcher_register(&info_app);
+    for (size_t i = 0; i < BOOT_ACTION_CNT; i++) {
+        s_boot_names[i] = BOOT_ACTIONS[i].name;
+    }
+    settings_app_set_boot_actions(s_boot_names, BOOT_ACTION_CNT);
     launcher_register(&settings_app);
     quick_menu_set_items(s_menu);
     notif_ui_init();
     notif_subscribe(on_notif);
     launcher_start();
     settings_subscribe(on_settings);
-    for (size_t i = 0; i < BOOT_ACTION_CNT; i++) {
-        s_boot_names[i] = BOOT_ACTIONS[i].name;
-    }
-    settings_app_set_boot_actions(s_boot_names, BOOT_ACTION_CNT);
     apply_boot_gestures(settings_get());
     ESP_ERROR_CHECK(board_button_init(on_button));
     gadgetbridge_init();                        /* BLE: phone via Gadgetbridge */
@@ -430,6 +430,7 @@ void app_main(void)
     alert_set_hooks(&alert_hooks);
     alarms_init(on_alarm);
     steps_init();
+    steps_set_sample_hook(screen_power_motion);            /* raise to wake */
     trackers_init();                            /* optional background tracker detector */
     wifi_link_init();                           /* WiFi on demand: NTP once a day */
 

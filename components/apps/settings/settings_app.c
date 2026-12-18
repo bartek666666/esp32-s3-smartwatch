@@ -160,7 +160,7 @@ static lv_obj_t *stepper_row(lv_obj_t *list, const char *title, field_t f)
 /* ---------- tap-to-cycle rows ---------- */
 
 typedef enum {
-    T_FACE, T_NIGHT, T_TIMEOUT, T_BOOT_LONG, T_BOOT_DOUBLE, T_COLOR_MAIN, T_COLOR_SEC, T_COLOR_RESET, T_CNT
+    T_FACE, T_NIGHT, T_TIMEOUT, T_RAISE, T_AOD, T_BOOT_LONG, T_BOOT_DOUBLE, T_COLOR_MAIN, T_COLOR_SEC, T_COLOR_RESET, T_CNT
 } toggle_t;
 
 static lv_obj_t *s_toggle_vals[T_CNT];
@@ -199,6 +199,8 @@ static void refresh_toggles(void)
     } else {
         lv_label_set_text(s_toggle_vals[T_TIMEOUT], "NIGDY");
     }
+    lv_label_set_text(s_toggle_vals[T_RAISE], s->raise_wake ? "WŁ." : "WYŁ.");
+    lv_label_set_text(s_toggle_vals[T_AOD], s->aod ? "WŁ." : "WYŁ.");
     lv_label_set_text(s_toggle_vals[T_BOOT_LONG], boot_name(s->boot_long));
     lv_label_set_text(s_toggle_vals[T_BOOT_DOUBLE], boot_name(s->boot_double));
     lv_label_set_text_fmt(s_toggle_vals[T_COLOR_MAIN], "#%06lX", (unsigned long)s->color_main);
@@ -221,6 +223,8 @@ static void toggle_apply(settings_t *s, void *ctx)
         s->screen_timeout = TIMEOUTS[(i + 1) % sizeof(TIMEOUTS)];
         break;
     }
+    case T_RAISE: s->raise_wake = !s->raise_wake; break;
+    case T_AOD: s->aod = !s->aod; break;
     case T_BOOT_LONG: s->boot_long = s_boot_cnt ? (s->boot_long + 1) % s_boot_cnt : 0; break;
     case T_BOOT_DOUBLE: s->boot_double = s_boot_cnt ? (s->boot_double + 1) % s_boot_cnt : 0; break;
     case T_CNT: break;
@@ -310,6 +314,8 @@ static void settings_create(lv_obj_t *root)
     brightness_row(list);
     toggle_row(list, "TRYB NOCNY", T_NIGHT);
     toggle_row(list, "WYGASZANIE", T_TIMEOUT);
+    toggle_row(list, "PODNIESIENIE", T_RAISE);
+    toggle_row(list, "ZAWSZE WŁ. (AOD)", T_AOD);
     toggle_row(list, "BOOT DŁUGIE", T_BOOT_LONG);
     toggle_row(list, "BOOT PODWÓJNE", T_BOOT_DOUBLE);
     s_time_vals[F_HOUR] = stepper_row(list, "GODZINA", F_HOUR);

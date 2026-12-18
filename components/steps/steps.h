@@ -17,3 +17,6 @@ void steps_history(uint32_t out[7]);
 /* Steps not reported to the phone yet; take = read and reset, give back on a failed send. */
 uint32_t steps_take_unsent(void);
 void steps_give_back(uint32_t n);
+
+/* Every accelerometer sample (m/s^2) is also passed here, in the steps task (e.g. raise to wake). */
+void steps_set_sample_hook(void (*hook)(const float acc[3]));
