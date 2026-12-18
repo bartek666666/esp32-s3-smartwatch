@@ -204,7 +204,7 @@ static void face_create(lv_obj_t *root)
     }
 
     s_alarm = ui_theme_label(root, &font_hud_18, ui_pal.secondary, "");      /* steps + alarm within 24 h */
-    lv_obj_align(s_alarm, LV_ALIGN_TOP_MID, 0, 84);
+    lv_obj_align(s_alarm, LV_ALIGN_TOP_MID, 0, 50);          /* above the hazard stripe */
     lv_obj_t *title = ui_theme_label(root, &font_hud_24, ui_pal.main, "// TIME");
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 108, 112);
     s_week = ui_theme_label(root, &font_hud_24, ui_pal.main, "");

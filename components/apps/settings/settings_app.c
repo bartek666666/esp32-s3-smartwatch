@@ -9,6 +9,7 @@
 #include "settings_store.h"
 #include "time_service.h"
 #include "ui_theme.h"
+#include "tool_view.h"
 
 #define ROW_W       300
 #define ROW_H       64
@@ -234,8 +235,59 @@ static void toggle_apply(settings_t *s, void *ctx)
     }
 }
 
+/* BOOT long / double press: pick the action from a list */
+static toggle_t s_pick_for;
+
+typedef struct {
+    toggle_t which;
+    uint8_t action;
+} boot_pick_t;
+
+static void boot_apply(settings_t *s, void *ctx)
+{
+    const boot_pick_t *p = ctx;
+    if (p->which == T_BOOT_LONG) {
+        s->boot_long = p->action;
+    } else {
+        s->boot_double = p->action;
+    }
+}
+
+static void boot_row_cb(lv_event_t *e)
+{
+    const boot_pick_t p = {s_pick_for, (uint8_t)(intptr_t)lv_event_get_user_data(e)};
+    settings_update(boot_apply, (void *)&p);
+    refresh_toggles();
+    tool_view_close();
+}
+
+static void open_boot_list(void *arg)
+{
+    s_pick_for = (toggle_t)(intptr_t)arg;
+    const uint8_t cur = s_pick_for == T_BOOT_LONG ? settings_get()->boot_long : settings_get()->boot_double;
+    lv_obj_t *list = tool_view_open(s_pick_for == T_BOOT_LONG ? "BOOT DŁUGIE" : "BOOT PODWÓJNE", NULL);
+    tool_view_set_status("WYBIERZ AKCJĘ");
+    for (int i = 0; i < s_boot_cnt; i++) {
+        lv_obj_t *row = lv_obj_create(list);
+        lv_obj_remove_style_all(row);
+        lv_obj_set_size(row, ROW_W, 46);
+        lv_obj_set_style_bg_color(row, ui_pal.secondary, LV_STATE_PRESSED);
+        lv_obj_set_style_bg_opa(row, 50, LV_STATE_PRESSED);
+        lv_obj_set_scrollable(row, false);
+        lv_obj_add_event_cb(row, boot_row_cb, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_t *l = ui_theme_label(row, &font_hud_24, i == cur ? ui_pal.main : ui_pal.secondary, "");
+        lv_label_set_text_fmt(l, "%s  %s", i == cur ? LV_SYMBOL_OK : "   ", s_boot_names[i]);
+        lv_obj_align(l, LV_ALIGN_LEFT_MID, 16, 0);
+    }
+}
+
 static void toggle_cb(lv_event_t *e)
 {
+    const toggle_t t = (toggle_t)(intptr_t)lv_event_get_user_data(e);
+    if (t == T_BOOT_LONG || t == T_BOOT_DOUBLE) {
+        lv_async_call(open_boot_list, (void *)(intptr_t)t);
+        return;
+    }
     /* palette changes rebuild the whole UI (deferred) - this row is recreated, refresh only if it survives */
     settings_update(toggle_apply, lv_event_get_user_data(e));
     refresh_toggles();

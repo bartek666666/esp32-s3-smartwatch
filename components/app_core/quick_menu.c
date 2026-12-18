@@ -9,7 +9,7 @@
 
 #define SEG_DEG         (360 / QUICK_MENU_SEGMENTS)
 #define SEG_START_DEG   270             /* ui_polar angle where item 0 begins (9 o'clock) */
-#define SEG_GAP_DEG     2
+#define SEG_GAP_PX      8       /* constant-width gap: parallel segment edges */
 #define SEG_R_OUT       225
 #define SEG_WIDTH       72
 #define SEG_R_IN        (SEG_R_OUT - SEG_WIDTH)
@@ -156,8 +156,8 @@ static lv_obj_t *segment(int i)
     lv_obj_set_size(arc, SEG_R_OUT * 2, SEG_R_OUT * 2);
     lv_obj_center(arc);
     /* lv_arc: 0 deg = 3 o'clock; ui_polar: 0 = 12 o'clock */
-    const int start = SEG_START_DEG + i * SEG_DEG + SEG_GAP_DEG - 90;
-    lv_arc_set_bg_angles(arc, start % 360, (start + SEG_DEG - 2 * SEG_GAP_DEG) % 360);
+    const int start = SEG_START_DEG + i * SEG_DEG - 90;
+    lv_arc_set_bg_angles(arc, start % 360, (start + SEG_DEG) % 360);      /* gaps are drawn over it */
     lv_obj_set_style_arc_width(arc, SEG_WIDTH, LV_PART_MAIN);
     lv_obj_set_style_arc_rounded(arc, false, LV_PART_MAIN);
     lv_obj_set_style_arc_opa(arc, LV_OPA_TRANSP, LV_PART_INDICATOR);
@@ -177,6 +177,7 @@ void quick_menu_open(void)
     s_overlay = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s_overlay);
     lv_obj_set_size(s_overlay, UI_SCREEN_SIZE, UI_SCREEN_SIZE);
+    lv_obj_set_style_bg_color(s_overlay, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(s_overlay, 215, 0);
     lv_obj_set_scrollable(s_overlay, false);
     lv_obj_set_gesture_bubble(s_overlay, false);     /* swipes must not reach the carousel / panel */
@@ -188,6 +189,22 @@ void quick_menu_open(void)
         lv_obj_set_style_text_align(s_label[i], LV_TEXT_ALIGN_CENTER, 0);
         const lv_point_t c = ui_polar(LABEL_R, SEG_START_DEG + i * SEG_DEG + SEG_DEG / 2.0f);
         lv_obj_align(s_label[i], LV_ALIGN_CENTER, c.x - UI_CENTER, c.y - UI_CENTER);
+    }
+
+    /* gaps between segments: bars of constant width along each boundary, so the edges stay parallel
+       (an angular gap widens towards the rim) */
+    static lv_point_precise_t gap_pts[QUICK_MENU_SEGMENTS][2];
+    for (int i = 0; i < QUICK_MENU_SEGMENTS; i++) {
+        const float deg = SEG_START_DEG + i * SEG_DEG;
+        const lv_point_t a = ui_polar(SEG_R_IN - 4, deg), b = ui_polar(SEG_R_OUT + 4, deg);
+        gap_pts[i][0] = (lv_point_precise_t){a.x, a.y};
+        gap_pts[i][1] = (lv_point_precise_t){b.x, b.y};
+        lv_obj_t *gap = lv_line_create(s_overlay);
+        lv_obj_set_size(gap, UI_SCREEN_SIZE, UI_SCREEN_SIZE);
+        lv_line_set_points(gap, gap_pts[i], 2);
+        lv_obj_set_style_line_width(gap, SEG_GAP_PX, 0);
+        lv_obj_set_style_line_color(gap, lv_color_black(), 0);
+        lv_obj_set_clickable(gap, false);
     }
 
     s_center = lv_obj_create(s_overlay);
