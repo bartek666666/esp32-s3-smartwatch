@@ -38,6 +38,7 @@ static TickType_t s_last_step;
 static int s_pending;                   /* steps of a walk not confirmed yet */
 static float s_last_mag;
 static void (*s_hook)(const float acc[3]);
+static volatile bool s_paused;           /* "steps off": diagnostics of the shared I2C bus */
 
 static void save(void)
 {
@@ -146,7 +147,7 @@ static void task(void *arg)
     TickType_t wake = xTaskGetTickCount();
     for (uint32_t n = 1;; n++) {
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(SAMPLE_MS));
-        if (qmi8658_is_ready()) {
+        if (qmi8658_is_ready() && !s_paused) {
             sample();
         }
         if (n % DAY_POLLS == 0 && time_service_is_valid()) {
@@ -164,6 +165,10 @@ static void task(void *arg)
 
 static int cmd_steps(int argc, char **argv)
 {
+    if (argc >= 2) {
+        s_paused = strcmp(argv[1], "off") == 0;
+        printf("akcelerometr %s\n", s_paused ? "wstrzymany" : "działa");
+    }
     uint32_t h[7];
     steps_history(h);
     printf("dziś %lu (dzień %lu, do wysłania %lu)\n|a| %.2f, baza %.2f, sygnał %.2f, szczyt %.2f, seria %d\nhistoria:",
@@ -187,7 +192,7 @@ void steps_init(void)
         nvs_close(h);
     }
     xTaskCreate(task, "steps", 3072, NULL, 2, NULL);
-    static const esp_console_cmd_t cmd = {.command = "steps", .help = "Kroki: dziś i 7 dni", .func = cmd_steps};
+    static const esp_console_cmd_t cmd = {.command = "steps", .help = "Kroki: dziś i 7 dni; steps off|on", .func = cmd_steps};
     cli_register(&cmd);
 }
 
