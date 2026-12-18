@@ -25,6 +25,7 @@
 #include "sd_store.h"
 #include "files.h"
 #include "wifi_tools.h"
+#include "ble_tools.h"
 #include "usb_modes.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -197,7 +198,7 @@ static const quick_menu_item_t s_menu_wifi[QUICK_MENU_SEGMENTS] = {
 
 static const quick_menu_item_t s_menu_ble[QUICK_MENU_SEGMENTS] = {
     {.label = "SKAN", .action = act_ble_scan},
-    {.label = NULL},
+    {.label = "TRACKERY", .action = trackers_open},
     {.label = NULL},
     {.label = NULL},
     {.label = NULL},
@@ -340,6 +341,7 @@ void app_main(void)
     settings_subscribe(on_settings);
     ESP_ERROR_CHECK(board_button_init(on_button));
     gadgetbridge_init();                        /* BLE: phone via Gadgetbridge */
+    trackers_init();                            /* optional background tracker detector */
     wifi_link_init();                           /* WiFi on demand: NTP once a day */
 
     static const esp_console_cmd_t bench = {.command = "bench", .help = "Przewijanie karuzeli (pomiar FPS)", .func = cmd_bench};

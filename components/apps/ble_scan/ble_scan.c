@@ -5,6 +5,9 @@
 #include "ble_link.h"
 #include "tool_view.h"
 #include "sd_store.h"
+#include "oui.h"
+#include "ble_decode.h"
+#include "ble_tools.h"
 #include "ui_theme.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
@@ -24,6 +27,9 @@ typedef struct {
     char name[32];
     int32_t company;
     TickType_t seen;
+    bool random;
+    uint8_t adv_len, rsp_len;
+    uint8_t adv[31], rsp[31];           /* last advertising / scan response payloads */
 } dev_t;
 
 static dev_t *s_devs;                   /* PSRAM; written in the NimBLE host task */
@@ -32,24 +38,19 @@ static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static lv_obj_t *s_list;
 static lv_timer_t *s_timer;
 
+static dev_t *s_snap;                   /* PSRAM; rows shown now (index = row user data), LVGL task */
+static dev_t s_detail;
+static bool s_detail_replaced;
+
 static const char *company_name(int32_t id)
 {
-    static const struct {
-        uint16_t id;
-        const char *name;
-    } known[] = {
-        {0x004C, "APPLE"}, {0x0006, "MICROSOFT"}, {0x0075, "SAMSUNG"}, {0x00E0, "GOOGLE"},
-        {0x038F, "XIAOMI"}, {0x027D, "HUAWEI"}, {0x0087, "GARMIN"}, {0x0059, "NORDIC"},
-        {0x02E5, "ESPRESSIF"}, {0x012D, "SONY"}, {0x009E, "BOSE"}, {0x0157, "HUAMI"},
-    };
     static char buf[12];
     if (id < 0) {
         return "";
     }
-    for (size_t i = 0; i < sizeof(known) / sizeof(known[0]); i++) {
-        if (known[i].id == id) {
-            return known[i].name;
-        }
+    const char *name = ble_company_name(id);
+    if (name[0]) {
+        return name;
     }
     snprintf(buf, sizeof(buf), "0x%04X", (unsigned)(id & 0xFFFF));
     return buf;
@@ -81,8 +82,14 @@ static void on_adv(const ble_link_adv_t *a)
         s_devs[i].company = -1;
     }
     dev_t *d = &s_devs[i];
+    d->random = a->addr_random;
     if (!a->scan_rsp) {
         d->rssi = a->rssi;
+        d->adv_len = a->len;
+        memcpy(d->adv, a->data, a->len);
+    } else {
+        d->rsp_len = a->len;
+        memcpy(d->rsp, a->data, a->len);
     }
     if (a->name[0]) {
         strcpy(d->name, a->name);
@@ -99,12 +106,24 @@ static int by_rssi(const void *a, const void *b)
     return ((const dev_t *)b)->rssi - ((const dev_t *)a)->rssi;
 }
 
-static void add_row(const dev_t *d)
+static void open_detail(void *arg);
+static void ble_scan_reopen(void);
+
+static void row_cb(lv_event_t *e)
 {
+    s_detail = s_snap[(int)(intptr_t)lv_event_get_user_data(e)];
+    lv_async_call(open_detail, NULL);   /* not inside the event of a row we delete */
+}
+
+static void add_row(int idx)
+{
+    const dev_t *d = &s_snap[idx];
     lv_obj_t *row = lv_obj_create(s_list);
     lv_obj_remove_style_all(row);
     lv_obj_set_size(row, ROW_W, 46);
-    lv_obj_set_clickable(row, false);
+    lv_obj_set_style_bg_color(row, ui_pal.secondary, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(row, 50, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(row, row_cb, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)idx);
     lv_obj_set_scrollable(row, false);
 
     char mac[18];
@@ -141,7 +160,7 @@ static void add_row(const dev_t *d)
 
 static void refresh_cb(lv_timer_t *t)
 {
-    static dev_t snap[MAX_DEV];
+    dev_t *snap = s_snap;
     const TickType_t now = xTaskGetTickCount();
     int n = 0;
     portENTER_CRITICAL(&s_lock);
@@ -158,7 +177,7 @@ static void refresh_cb(lv_timer_t *t)
     const int32_t y = lv_obj_get_scroll_y(s_list);
     lv_obj_clean(s_list);
     for (int i = 0; i < n && i < SHOWN_MAX; i++) {
-        add_row(&snap[i]);
+        add_row(i);
     }
     lv_obj_update_layout(s_list);
     lv_obj_scroll_to_y(s_list, y, LV_ANIM_OFF);
@@ -177,7 +196,7 @@ static void act_save(void)
         tool_view_toast("BRAK KARTY SD", TOOL_TOAST_ERR);
         return;
     }
-    static dev_t snap[MAX_DEV];
+    dev_t *snap = heap_caps_malloc(MAX_DEV * sizeof(dev_t), MALLOC_CAP_SPIRAM);
     portENTER_CRITICAL(&s_lock);
     const int n = s_dev_cnt;
     memcpy(snap, s_devs, n * sizeof(dev_t));
@@ -188,6 +207,7 @@ static void act_save(void)
                 d->addr[1], d->addr[0], d->name, company_name(d->company), d->rssi);
     }
     fclose(f);
+    free(snap);
     char msg[80];
     snprintf(msg, sizeof(msg), "ZAPISANO %d\n%s", n, path);
     tool_view_toast(msg, TOOL_TOAST_OK);
@@ -195,18 +215,93 @@ static void act_save(void)
 
 static void on_close(void)
 {
-    ble_link_scan_stop();
+    ble_link_scan_stop(on_adv);
     lv_timer_delete(s_timer);
     s_timer = NULL;
     s_list = NULL;
 }
 
-void ble_scan_open(void)
+/* ---------- detail view: address, maker, decoded advertising, raw bytes ---------- */
+
+static void hex(const uint8_t *d, int n, char *out, size_t size)
+{
+    size_t o = strlen(out);
+    for (int i = 0; i < n && o + 4 < size; i++) {
+        o += snprintf(out + o, size - o, "%02X%s", d[i], (i % 16 == 15) ? "\n" : " ");
+    }
+    if (o + 2 < size) {
+        strcat(out, "\n");
+    }
+}
+
+static void back_to_scan(void)
+{
+    ble_scan_reopen();
+}
+
+static void detail_on_close(void)
+{
+    if (!s_detail_replaced) {
+        ble_scan_reopen();                      /* ✕ / BOOT / swipe = back to the list */
+    }
+    s_detail_replaced = false;
+}
+
+static void act_find(void)
+{
+    s_detail_replaced = true;
+    ble_finder_open(s_detail.addr, s_detail.name, back_to_scan);
+}
+
+static void open_detail(void *arg)
+{
+    const dev_t *d = &s_detail;
+    char mac[18];
+    snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X", d->addr[5], d->addr[4], d->addr[3], d->addr[2],
+             d->addr[1], d->addr[0]);
+    lv_obj_t *c = tool_view_open_custom(d->name[0] ? d->name : mac, detail_on_close);
+    lv_obj_set_scrollable(c, true);
+    lv_obj_set_scroll_dir(c, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(c, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_style_pad_hor(c, 34, 0);
+    tool_view_set_status(d->random ? "ADRES LOSOWY" : "ADRES PUBLICZNY");
+
+    char *txt = heap_caps_calloc(1, 2048, MALLOC_CAP_SPIRAM);
+    char vendor[44] = "";
+    if (!d->random) {
+        const uint8_t be[6] = {d->addr[5], d->addr[4], d->addr[3], d->addr[2], d->addr[1], d->addr[0]};
+        oui_lookup(be, vendor, sizeof(vendor));
+    }
+    snprintf(txt, 2048, "%s\nRSSI %d dBm\n%s%s%s%s", mac, d->rssi, d->company >= 0 ? "FIRMA " : "",
+             company_name(d->company), d->company >= 0 ? "\n" : "", vendor[0] ? vendor : "");
+    if (vendor[0]) {
+        strcat(txt, "\n");
+    }
+    strcat(txt, "\n");
+    ble_decode(d->adv, d->adv_len, txt, 2048);
+    ble_decode(d->rsp, d->rsp_len, txt, 2048);
+    strcat(txt, "\nREKLAMA:\n");
+    hex(d->adv, d->adv_len, txt, 2048);
+    if (d->rsp_len) {
+        strcat(txt, "ODPOWIEDŹ:\n");
+        hex(d->rsp, d->rsp_len, txt, 2048);
+    }
+    lv_obj_t *l = ui_theme_label(c, &font_hud_18, ui_pal.secondary, txt);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(l, lv_pct(100));
+    free(txt);
+    tool_view_add_action("SZUKAJ", act_find);
+}
+
+static void open_view(bool keep)
 {
     if (!s_devs) {
         s_devs = heap_caps_calloc(MAX_DEV, sizeof(dev_t), MALLOC_CAP_SPIRAM);
+        s_snap = heap_caps_calloc(MAX_DEV, sizeof(dev_t), MALLOC_CAP_SPIRAM);
     }
-    s_dev_cnt = 0;
+    if (!keep) {
+        s_dev_cnt = 0;
+    }
     s_list = tool_view_open("BLE SKAN", on_close);
     tool_view_add_action("ZAPIS", act_save);
     if (ble_link_scan_start(on_adv) != ESP_OK) {
@@ -215,4 +310,17 @@ void ble_scan_open(void)
     }
     tool_view_set_status("SKANOWANIE...");
     s_timer = lv_timer_create(refresh_cb, REFRESH_MS, NULL);
+    if (keep) {
+        refresh_cb(s_timer);                    /* back from a detail: the list at once */
+    }
+}
+
+static void ble_scan_reopen(void)
+{
+    open_view(true);
+}
+
+void ble_scan_open(void)
+{
+    open_view(false);
 }

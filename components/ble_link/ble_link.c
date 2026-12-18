@@ -37,7 +37,14 @@ static volatile bool s_tx_subscribed;
 static char *s_line;                    /* PSRAM; touched only in the host task */
 static size_t s_line_len;
 
-static ble_link_adv_cb_t s_adv_cb;
+#define MAX_SCAN_SUBS   4
+
+static struct {
+    ble_link_adv_cb_t cb;
+    bool active;
+    uint8_t duty;
+} s_scan_subs[MAX_SCAN_SUBS];
+static portMUX_TYPE s_scan_lock = portMUX_INITIALIZER_UNLOCKED;
 
 static void advertise(void);
 
@@ -232,7 +239,7 @@ static int cmd_ble(int argc, char **argv)
         const esp_err_t err = ble_link_scan_start(cli_adv);
         printf("skan: %s\n", esp_err_to_name(err));
         vTaskDelay(pdMS_TO_TICKS(secs * 1000));
-        ble_link_scan_stop();
+        ble_link_scan_stop(cli_adv);
         printf("raportów: %d\n", s_cli_reports);
         if (noadv && s_conn == BLE_HS_CONN_HANDLE_NONE) {
             advertise();
@@ -286,12 +293,15 @@ void ble_link_subscribe(ble_link_conn_cb_t cb)
 
 static int disc_event(struct ble_gap_event *ev, void *arg)
 {
-    if (ev->type != BLE_GAP_EVENT_DISC || !s_adv_cb) {
+    if (ev->type != BLE_GAP_EVENT_DISC) {
         return 0;
     }
     ble_link_adv_t a = {.rssi = ev->disc.rssi, .company = -1,
-                        .scan_rsp = ev->disc.event_type == BLE_HCI_ADV_RPT_EVTYPE_SCAN_RSP};
+                        .scan_rsp = ev->disc.event_type == BLE_HCI_ADV_RPT_EVTYPE_SCAN_RSP,
+                        .addr_random = ev->disc.addr.type != BLE_ADDR_PUBLIC};
     memcpy(a.addr, ev->disc.addr.val, 6);
+    a.len = ev->disc.length_data < sizeof(a.data) ? ev->disc.length_data : sizeof(a.data);
+    memcpy(a.data, ev->disc.data, a.len);
     struct ble_hs_adv_fields f;
     if (ble_hs_adv_parse_fields(&f, ev->disc.data, ev->disc.length_data) == 0) {
         if (f.name && f.name_len) {
@@ -303,32 +313,98 @@ static int disc_event(struct ble_gap_event *ev, void *arg)
             a.company = f.mfg_data[0] | (f.mfg_data[1] << 8);
         }
     }
-    s_adv_cb(&a);
+    ble_link_adv_cb_t cbs[MAX_SCAN_SUBS];
+    portENTER_CRITICAL(&s_scan_lock);
+    for (int i = 0; i < MAX_SCAN_SUBS; i++) {
+        cbs[i] = s_scan_subs[i].cb;
+    }
+    portEXIT_CRITICAL(&s_scan_lock);
+    for (int i = 0; i < MAX_SCAN_SUBS; i++) {
+        if (cbs[i]) {
+            cbs[i](&a);
+        }
+    }
     return 0;
 }
 
-esp_err_t ble_link_scan_start(ble_link_adv_cb_t cb)
+/* (Re)start or stop discovery to match the subscribers */
+static esp_err_t scan_apply(void)
 {
-    s_adv_cb = cb;
+    bool any = false, active = false;
+    uint8_t duty = 10;
+    portENTER_CRITICAL(&s_scan_lock);
+    for (int i = 0; i < MAX_SCAN_SUBS; i++) {
+        if (s_scan_subs[i].cb) {
+            any = true;
+            active |= s_scan_subs[i].active;
+            duty = s_scan_subs[i].duty > duty ? s_scan_subs[i].duty : duty;
+        }
+    }
+    portEXIT_CRITICAL(&s_scan_lock);
+    ble_gap_disc_cancel();
+    if (!any) {
+        return ESP_OK;
+    }
     const struct ble_gap_disc_params p = {
         .itvl = BLE_GAP_SCAN_ITVL_MS(100),
-        .window = BLE_GAP_SCAN_WIN_MS(40),      /* leaves air time for the phone connection */
-        .passive = 0,                           /* active: scan responses carry most names */
-        .filter_duplicates = 0,                 /* we want RSSI updates */
+        .window = BLE_GAP_SCAN_WIN_MS(duty),        /* leaves air time for the phone connection */
+        .passive = !active,                         /* active: scan responses carry most names */
+        .filter_duplicates = 0,                     /* we want RSSI updates */
     };
     const int rc = ble_gap_disc(s_own_addr_type, BLE_HS_FOREVER, &p, disc_event, NULL);
     if (rc != 0 && rc != BLE_HS_EALREADY) {
         ESP_LOGE(TAG, "disc: %d", rc);
-        s_adv_cb = NULL;
         return ESP_FAIL;
     }
     return ESP_OK;
 }
 
-void ble_link_scan_stop(void)
+esp_err_t ble_link_scan_subscribe(ble_link_adv_cb_t cb, bool active, uint8_t duty_pct)
 {
-    ble_gap_disc_cancel();
-    s_adv_cb = NULL;
+    int free_slot = -1;
+    portENTER_CRITICAL(&s_scan_lock);
+    for (int i = 0; i < MAX_SCAN_SUBS; i++) {
+        if (s_scan_subs[i].cb == cb || (free_slot < 0 && !s_scan_subs[i].cb)) {
+            free_slot = i;
+            if (s_scan_subs[i].cb == cb) {
+                break;
+            }
+        }
+    }
+    if (free_slot >= 0) {
+        s_scan_subs[free_slot].cb = cb;
+        s_scan_subs[free_slot].active = active;
+        s_scan_subs[free_slot].duty = duty_pct < 10 ? 10 : duty_pct > 90 ? 90 : duty_pct;
+    }
+    portEXIT_CRITICAL(&s_scan_lock);
+    return free_slot < 0 ? ESP_ERR_NO_MEM : scan_apply();
+}
+
+void ble_link_scan_unsubscribe(ble_link_adv_cb_t cb)
+{
+    portENTER_CRITICAL(&s_scan_lock);
+    for (int i = 0; i < MAX_SCAN_SUBS; i++) {
+        if (s_scan_subs[i].cb == cb) {
+            s_scan_subs[i].cb = NULL;
+        }
+    }
+    portEXIT_CRITICAL(&s_scan_lock);
+    scan_apply();
+}
+
+esp_err_t ble_link_scan_start(ble_link_adv_cb_t cb)
+{
+    return ble_link_scan_subscribe(cb, true, 40);
+}
+
+void ble_link_scan_stop(ble_link_adv_cb_t cb)
+{
+    ble_link_scan_unsubscribe(cb);
+}
+
+bool ble_link_ready(void)
+{
+    return ble_hs_synced();
 }
 
 bool ble_link_is_connected(void)
