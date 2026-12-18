@@ -8,7 +8,8 @@
 /*
  * BLE peripheral with the Nordic UART Service (user decision 2026-12-17: Gadgetbridge, the watch
  * poses as a Bangle.js). The phone writes RX (...0002), the watch notifies TX (...0003).
- * Incoming bytes are split into lines on '\n'. One connection; advertising restarts on disconnect.
+ * Incoming bytes are split into lines on '\n'. Two connections: the phone and a HID host (PILOT);
+ * advertising goes on while a slot is free. Bonds ("just works") persist in NVS.
  */
 
 /* Called in the NimBLE host task with one line (without '\n', NUL-terminated); copy it, don't block. */
@@ -55,3 +56,16 @@ void ble_link_scan_stop(ble_link_adv_cb_t cb);
 
 /* Sends raw bytes as TX notifications in MTU-sized chunks. Any task except the NimBLE host. */
 esp_err_t ble_link_send(const char *data, size_t len);
+
+/*
+ * BLE HID (PILOT, user decision 2026-12-17): keyboard + consumer control over HID-over-GATT.
+ * While on, the watch advertises as a keyboard named "Zegarek 2012"; a bonded host reconnects by itself.
+ */
+typedef enum { BLE_HID_NONE, BLE_HID_CONNECTED, BLE_HID_READY } ble_hid_state_t;
+
+void ble_link_hid_advertise(bool on);
+ble_hid_state_t ble_link_hid_state(void);
+esp_err_t ble_link_hid_key(uint8_t modifiers, uint8_t key);    /* press + release, HID usage page 0x07 */
+esp_err_t ble_link_hid_consumer(uint16_t usage);                /* press + release, usage page 0x0C */
+void ble_link_hid_set_battery(uint8_t pct);
+void ble_link_hid_unpair(void);                                 /* forget all bonds, drop the HID host */

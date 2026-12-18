@@ -1,5 +1,6 @@
 #include <string.h>
 #include "ble_link.h"
+#include "ble_hid_priv.h"
 #include "esp_log.h"
 #include "cli.h"
 #include <stdio.h>
@@ -13,6 +14,9 @@
 #include "host/util/util.h"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
+#include "store/config/ble_store_config.h"
+
+void ble_store_config_init(void);       /* not in the public header (as in the NimBLE examples) */
 
 #define LINE_MAX        2048
 #define MAX_SUBS        3
@@ -32,7 +36,10 @@ static ble_link_conn_cb_t s_subs[MAX_SUBS];
 static int s_sub_cnt;
 static uint8_t s_own_addr_type;
 static uint16_t s_tx_handle;
-static volatile uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
+static volatile uint16_t s_conn_nus = BLE_HS_CONN_HANDLE_NONE;   /* the phone (subscribed to TX) */
+static volatile int s_conn_cnt;
+static bool s_hid_adv;                  /* PILOT open: advertise as a keyboard */
+static char s_name[32];
 static volatile bool s_tx_subscribed;
 static char *s_line;                    /* PSRAM; touched only in the host task */
 static size_t s_line_len;
@@ -123,34 +130,61 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
             advertise();
             return 0;
         }
-        s_conn = ev->connect.conn_handle;
+        s_conn_cnt++;
         s_line_len = 0;
-        ESP_LOGI(TAG, "połączono");
+        ESP_LOGI(TAG, "połączono (%d)", s_conn_cnt);
+        if (s_conn_cnt < CONFIG_BT_NIMBLE_MAX_CONNECTIONS) {
+            advertise();                /* a slot is free: the phone or a HID host can still connect */
+        }
         return 0;
 
     case BLE_GAP_EVENT_DISCONNECT:
         ESP_LOGI(TAG, "rozłączono (0x%x)", ev->disconnect.reason);
-        s_conn = BLE_HS_CONN_HANDLE_NONE;
-        if (s_tx_subscribed) {
-            s_tx_subscribed = false;
-            notify_subs(false);
+        if (s_conn_cnt > 0) {
+            s_conn_cnt--;
         }
+        if (ev->disconnect.conn.conn_handle == s_conn_nus) {
+            s_conn_nus = BLE_HS_CONN_HANDLE_NONE;
+            if (s_tx_subscribed) {
+                s_tx_subscribed = false;
+                notify_subs(false);
+            }
+        }
+        ble_hid_on_disconnect(ev->disconnect.conn.conn_handle);
         advertise();
         return 0;
 
     case BLE_GAP_EVENT_SUBSCRIBE:
-        if (ev->subscribe.attr_handle == s_tx_handle && ev->subscribe.cur_notify != s_tx_subscribed) {
-            s_tx_subscribed = ev->subscribe.cur_notify;
-            notify_subs(s_tx_subscribed);       /* the phone is ready only once it listens to TX */
+        if (ev->subscribe.attr_handle == s_tx_handle) {
+            if (ev->subscribe.cur_notify != s_tx_subscribed) {
+                s_tx_subscribed = ev->subscribe.cur_notify;
+                s_conn_nus = s_tx_subscribed ? ev->subscribe.conn_handle : BLE_HS_CONN_HANDLE_NONE;
+                notify_subs(s_tx_subscribed);   /* the phone is ready only once it listens to TX */
+            }
+        } else {
+            ble_hid_on_subscribe(ev->subscribe.conn_handle, ev->subscribe.attr_handle, ev->subscribe.cur_notify);
         }
         return 0;
+
+    case BLE_GAP_EVENT_ENC_CHANGE:
+        ESP_LOGI(TAG, "szyfrowanie: %d", ev->enc_change.status);
+        return 0;
+
+    case BLE_GAP_EVENT_REPEAT_PAIRING: {
+        /* the host lost our keys and pairs again: forget the old bond and accept */
+        struct ble_gap_conn_desc desc;
+        if (ble_gap_conn_find(ev->repeat_pairing.conn_handle, &desc) == 0) {
+            ble_store_util_delete_peer(&desc.peer_id_addr);
+        }
+        return BLE_GAP_REPEAT_PAIRING_RETRY;
+    }
 
     case BLE_GAP_EVENT_MTU:
         ESP_LOGI(TAG, "MTU %d", ev->mtu.value);
         return 0;
 
     case BLE_GAP_EVENT_ADV_COMPLETE:
-        if (s_conn == BLE_HS_CONN_HANDLE_NONE) {
+        if (s_conn_cnt < CONFIG_BT_NIMBLE_MAX_CONNECTIONS) {
             advertise();
         }
         return 0;
@@ -158,14 +192,30 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
     return 0;
 }
 
-/* Advertising: flags + NUS UUID (Gadgetbridge scans by UUID); the name goes to the scan response (31 B) */
+/* Advertising: flags + NUS UUID (Gadgetbridge scans by UUID), or the HID UUID + keyboard appearance while
+   the PILOT is open; the name goes to the scan response (31 B) */
 static void advertise(void)
 {
+    if (s_conn_cnt >= CONFIG_BT_NIMBLE_MAX_CONNECTIONS || !ble_hs_synced()) {
+        return;
+    }
+    static const ble_uuid16_t hid_uuid = BLE_UUID16_INIT(0x1812);
     struct ble_hs_adv_fields fields = {0};
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
-    fields.uuids128 = &s_uuid_svc;
-    fields.num_uuids128 = 1;
-    fields.uuids128_is_complete = 1;
+    if (s_hid_adv) {
+        fields.uuids16 = &hid_uuid;
+        fields.num_uuids16 = 1;
+        fields.uuids16_is_complete = 1;
+        fields.appearance = 0x03C1;     /* keyboard */
+        fields.appearance_is_present = 1;
+        fields.name = (const uint8_t *)BLE_HID_NAME;     /* passive scanners (desktop BT panels) need it here */
+        fields.name_len = strlen(BLE_HID_NAME);
+        fields.name_is_complete = 1;
+    } else {
+        fields.uuids128 = &s_uuid_svc;
+        fields.num_uuids128 = 1;
+        fields.uuids128_is_complete = 1;
+    }
     int rc = ble_gap_adv_set_fields(&fields);
     if (rc != 0) {
         ESP_LOGE(TAG, "adv_set_fields: %d", rc);
@@ -186,11 +236,14 @@ static void advertise(void)
     struct ble_gap_adv_params params = {0};
     params.conn_mode = BLE_GAP_CONN_MODE_UND;
     params.disc_mode = BLE_GAP_DISC_MODE_GEN;
-    params.itvl_min = BLE_GAP_ADV_ITVL_MS(200);     /* phone reconnects by itself; no need to shout */
-    params.itvl_max = BLE_GAP_ADV_ITVL_MS(300);
+    /* phone reconnects by itself, no need to shout; a new HID host has to find us quickly */
+    params.itvl_min = BLE_GAP_ADV_ITVL_MS(s_hid_adv ? 40 : 200);
+    params.itvl_max = BLE_GAP_ADV_ITVL_MS(s_hid_adv ? 60 : 300);
     rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &params, gap_event, NULL);
     if (rc != 0 && rc != BLE_HS_EALREADY) {
         ESP_LOGE(TAG, "adv_start: %d", rc);
+    } else {
+        ESP_LOGI(TAG, "reklama %s (%d)", s_hid_adv ? "HID" : "NUS", rc);
     }
 }
 
@@ -241,12 +294,18 @@ static int cmd_ble(int argc, char **argv)
         vTaskDelay(pdMS_TO_TICKS(secs * 1000));
         ble_link_scan_stop(cli_adv);
         printf("raportów: %d\n", s_cli_reports);
-        if (noadv && s_conn == BLE_HS_CONN_HANDLE_NONE) {
+        if (noadv) {
             advertise();
         }
         return 0;
     }
-    printf("połączenie: %s, subskrypcja TX: %s\n", ble_link_is_connected() ? "tak" : "nie", s_tx_subscribed ? "tak" : "nie");
+    if (argc >= 2 && strcmp(argv[1], "unpair") == 0) {
+        ble_link_hid_unpair();
+        printf("bondy skasowane\n");
+        return 0;
+    }
+    printf("połączenia: %d, ", s_conn_cnt);
+    printf("telefon: %s, subskrypcja TX: %s\n", ble_link_is_connected() ? "tak" : "nie", s_tx_subscribed ? "tak" : "nie");
     return 0;
 }
 
@@ -264,6 +323,13 @@ esp_err_t ble_link_init(const char *name, ble_link_line_cb_t on_line)
     }
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.reset_cb = on_reset;
+    ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;   /* "just works" pairing for HID hosts */
+    ble_hs_cfg.sm_bonding = 1;
+    ble_hs_cfg.sm_mitm = 0;
+    ble_hs_cfg.sm_sc = 1;
+    ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+    ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
 
     ble_svc_gap_init();
     ble_svc_gatt_init();
@@ -272,14 +338,19 @@ esp_err_t ble_link_init(const char *name, ble_link_line_cb_t on_line)
         rc = ble_gatts_add_svcs(s_svcs);
     }
     if (rc == 0) {
+        rc = ble_hid_register();
+    }
+    if (rc == 0) {
+        strlcpy(s_name, name, sizeof(s_name));
         rc = ble_svc_gap_device_name_set(name);
     }
     if (rc != 0) {
         ESP_LOGE(TAG, "GATT: %d", rc);
         return ESP_FAIL;
     }
+    ble_store_config_init();
     nimble_port_freertos_init(host_task);
-    static const esp_console_cmd_t cmd = {.command = "ble", .help = "BLE: ble [scan S]", .func = cmd_ble};
+    static const esp_console_cmd_t cmd = {.command = "ble", .help = "BLE: ble [scan S [noadv] | unpair]", .func = cmd_ble};
     cli_register(&cmd);
     return ESP_OK;
 }
@@ -409,12 +480,35 @@ bool ble_link_ready(void)
 
 bool ble_link_is_connected(void)
 {
-    return s_conn != BLE_HS_CONN_HANDLE_NONE;
+    return s_conn_nus != BLE_HS_CONN_HANDLE_NONE;
+}
+
+bool ble_link_is_phone(uint16_t conn)
+{
+    return conn == s_conn_nus;
+}
+
+int ble_link_conn_count(void)
+{
+    return s_conn_cnt;
+}
+
+void ble_link_hid_advertise(bool on)
+{
+    if (on == s_hid_adv) {
+        return;
+    }
+    s_hid_adv = on;
+    ble_svc_gap_device_name_set(on ? BLE_HID_NAME : s_name);
+    if (ble_hs_synced()) {
+        ble_gap_adv_stop();
+        advertise();
+    }
 }
 
 esp_err_t ble_link_send(const char *data, size_t len)
 {
-    const uint16_t conn = s_conn;
+    const uint16_t conn = s_conn_nus;
     if (conn == BLE_HS_CONN_HANDLE_NONE || !s_tx_subscribed) {
         return ESP_ERR_INVALID_STATE;
     }

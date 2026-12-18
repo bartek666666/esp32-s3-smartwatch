@@ -27,6 +27,7 @@
 #include "wifi_tools.h"
 #include "ble_tools.h"
 #include "lan_tools.h"
+#include "hid_remote.h"
 #include "usb_modes.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -200,7 +201,7 @@ static const quick_menu_item_t s_menu_wifi[QUICK_MENU_SEGMENTS] = {
 static const quick_menu_item_t s_menu_ble[QUICK_MENU_SEGMENTS] = {
     {.label = "SKAN", .action = act_ble_scan},
     {.label = "TRACKERY", .action = trackers_open},
-    {.label = NULL},
+    {.label = "PILOT", .action = hid_remote_open},
     {.label = NULL},
     {.label = NULL},
     {.label = NULL},
