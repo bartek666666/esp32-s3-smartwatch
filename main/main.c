@@ -22,6 +22,9 @@
 #include "wifi_link.h"
 #include "wifi_scan.h"
 #include "ble_scan.h"
+#include "sd_store.h"
+#include "files.h"
+#include "usb_modes.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_lvgl_port.h"
@@ -111,6 +114,16 @@ static void act_ble_scan(void)
     ble_scan_open();
 }
 
+static void act_files(void)
+{
+    files_open();
+}
+
+static void act_usb_disk(void)
+{
+    usb_disk_open();
+}
+
 static void act_settings(void)
 {
     launcher_show(&settings_app);
@@ -190,13 +203,22 @@ static const quick_menu_item_t s_menu_ble[QUICK_MENU_SEGMENTS] = {
     {.label = NULL},
 };
 
+static const quick_menu_item_t s_menu_tools[QUICK_MENU_SEGMENTS] = {
+    {.label = "PLIKI SD", .action = act_files},
+    {.label = "DYSK USB", .action = act_usb_disk},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+};
+
 static const quick_menu_item_t s_menu_apps[QUICK_MENU_SEGMENTS] = {
     {.label = "MUZYKA", .action = act_music},
     {.label = "INFO", .action = act_info},
     {.label = "WIFI", .submenu = s_menu_wifi},
     {.label = "BLE", .submenu = s_menu_ble},
     {.label = NULL},            /* SIEĆ */
-    {.label = NULL},            /* NARZĘDZIA */
+    {.label = "NARZĘDZIA", .submenu = s_menu_tools},
 };
 
 /* clockwise from 9 o'clock: APLIKACJE, TARCZA (top), USTAWIENIA | JASNOŚĆ, LATARKA (bottom), NOC */
@@ -301,6 +323,7 @@ void app_main(void)
     time_service_init(board_i2c_bus());          /* failure is logged; UI shows --:-- */
     qmi8658_init_async(board_i2c_bus());
     board_battery_init();
+    sd_store_init();                             /* no card = tools show "BRAK KARTY" */
     ESP_ERROR_CHECK(board_display_init());
     screen_power_init();
 

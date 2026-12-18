@@ -5,6 +5,8 @@
 #include "tool_view.h"
 #include "ring_kb.h"
 #include "wifi_tools.h"
+#include "sd_store.h"
+#include "oui.h"
 #include "ui_theme.h"
 #include "esp_heap_caps.h"
 #include "esp_lvgl_port.h"
@@ -245,6 +247,29 @@ static void on_close(void)
     }
 }
 
+/* ZAPIS: current list -> /sd/logi/wifi_*.csv */
+static void act_save(void)
+{
+    char path[48];
+    FILE *f = sd_store_csv_open("wifi", "ssid,bssid,kanal,rssi,zabezpieczenie,producent", path);
+    if (!f) {
+        tool_view_toast("BRAK KARTY SD", TOOL_TOAST_ERR);
+        return;
+    }
+    for (int i = 0; i < s_count; i++) {
+        const wifi_ap_record_t *ap = &s_aps[i];
+        char vendor[44];
+        oui_lookup(ap->bssid, vendor, sizeof(vendor));
+        fprintf(f, "\"%s\",%02X:%02X:%02X:%02X:%02X:%02X,%u,%d,%s,\"%s\"\n", (const char *)ap->ssid, ap->bssid[0],
+                ap->bssid[1], ap->bssid[2], ap->bssid[3], ap->bssid[4], ap->bssid[5], ap->primary, ap->rssi,
+                auth_name(ap->authmode), vendor);
+    }
+    fclose(f);
+    char msg[80];
+    snprintf(msg, sizeof(msg), "ZAPISANO %u\n%s", s_count, path);
+    tool_view_toast(msg, TOOL_TOAST_OK);
+}
+
 /* ---------- detail view ---------- */
 
 static void detail_row(lv_obj_t *parent, const char *key, const char *val, lv_obj_t **val_out)
@@ -305,6 +330,9 @@ static void open_detail(void)
     snprintf(buf, sizeof(buf), "%02X:%02X:%02X:%02X:%02X:%02X", ap->bssid[0], ap->bssid[1], ap->bssid[2],
              ap->bssid[3], ap->bssid[4], ap->bssid[5]);
     detail_row(c, "BSSID", buf, NULL);
+    char vendor[44];
+    oui_lookup(ap->bssid, vendor, sizeof(vendor));
+    detail_row(c, "PRODUCENT", vendor[0] ? vendor : oui_available() ? "?" : "(brak oui.txt)", NULL);
     snprintf(buf, sizeof(buf), "%u", ap->primary);
     detail_row(c, "KANAŁ", buf, NULL);
     snprintf(buf, sizeof(buf), "%d dBm", ap->rssi);
@@ -330,6 +358,7 @@ void wifi_scan_open(void)
         s_aps = heap_caps_malloc(MAX_APS * sizeof(wifi_ap_record_t), MALLOC_CAP_SPIRAM);
     }
     s_list = tool_view_open("WIFI SKAN", on_close);
+    tool_view_add_action("ZAPIS", act_save);
     if (s_count) {
         refresh();                              /* back from a detail: last results at once */
     } else {

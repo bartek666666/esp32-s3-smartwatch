@@ -1,6 +1,9 @@
 #include <string.h>
 #include "ble_link.h"
 #include "esp_log.h"
+#include "cli.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -206,6 +209,40 @@ static void host_task(void *param)
     nimble_port_freertos_deinit();
 }
 
+/* ble scan [S]: diagnostic scan from the console, prints the reports for S seconds (default 5) */
+static volatile int s_cli_reports;
+
+static void cli_adv(const ble_link_adv_t *a)
+{
+    if (s_cli_reports++ < 40) {
+        printf("  %02X:%02X:%02X:%02X:%02X:%02X %4d dBm %s%s %s\n", a->addr[5], a->addr[4], a->addr[3], a->addr[2],
+               a->addr[1], a->addr[0], a->rssi, a->scan_rsp ? "RSP " : "", a->company >= 0 ? "MFG" : "   ", a->name);
+    }
+}
+
+static int cmd_ble(int argc, char **argv)
+{
+    if (argc >= 2 && strcmp(argv[1], "scan") == 0) {
+        const int secs = argc >= 3 ? atoi(argv[2]) : 5;
+        const bool noadv = argc >= 4 && strcmp(argv[3], "noadv") == 0;
+        if (noadv) {
+            printf("adv_stop: %d\n", ble_gap_adv_stop());
+        }
+        s_cli_reports = 0;
+        const esp_err_t err = ble_link_scan_start(cli_adv);
+        printf("skan: %s\n", esp_err_to_name(err));
+        vTaskDelay(pdMS_TO_TICKS(secs * 1000));
+        ble_link_scan_stop();
+        printf("raportów: %d\n", s_cli_reports);
+        if (noadv && s_conn == BLE_HS_CONN_HANDLE_NONE) {
+            advertise();
+        }
+        return 0;
+    }
+    printf("połączenie: %s, subskrypcja TX: %s\n", ble_link_is_connected() ? "tak" : "nie", s_tx_subscribed ? "tak" : "nie");
+    return 0;
+}
+
 esp_err_t ble_link_init(const char *name, ble_link_line_cb_t on_line)
 {
     s_on_line = on_line;
@@ -235,6 +272,8 @@ esp_err_t ble_link_init(const char *name, ble_link_line_cb_t on_line)
         return ESP_FAIL;
     }
     nimble_port_freertos_init(host_task);
+    static const esp_console_cmd_t cmd = {.command = "ble", .help = "BLE: ble [scan S]", .func = cmd_ble};
+    cli_register(&cmd);
     return ESP_OK;
 }
 

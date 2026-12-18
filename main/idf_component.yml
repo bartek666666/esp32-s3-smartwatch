@@ -3,3 +3,4 @@ dependencies:
   lvgl/lvgl: "^9"
   espressif/esp_lvgl_port: "^2"
   espressif/esp_lcd_sh8601: "^2"
+  espressif/esp_tinyusb: "^1.7"

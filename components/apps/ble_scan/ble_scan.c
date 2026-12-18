@@ -4,6 +4,7 @@
 #include "ble_scan.h"
 #include "ble_link.h"
 #include "tool_view.h"
+#include "sd_store.h"
 #include "ui_theme.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
@@ -167,6 +168,31 @@ static void refresh_cb(lv_timer_t *t)
     tool_view_set_status(status);
 }
 
+/* ZAPIS: devices currently in the table -> /sd/logi/ble_*.csv */
+static void act_save(void)
+{
+    char path[48];
+    FILE *f = sd_store_csv_open("ble", "adres,nazwa,producent,rssi", path);
+    if (!f) {
+        tool_view_toast("BRAK KARTY SD", TOOL_TOAST_ERR);
+        return;
+    }
+    static dev_t snap[MAX_DEV];
+    portENTER_CRITICAL(&s_lock);
+    const int n = s_dev_cnt;
+    memcpy(snap, s_devs, n * sizeof(dev_t));
+    portEXIT_CRITICAL(&s_lock);
+    for (int i = 0; i < n; i++) {
+        const dev_t *d = &snap[i];
+        fprintf(f, "%02X:%02X:%02X:%02X:%02X:%02X,\"%s\",%s,%d\n", d->addr[5], d->addr[4], d->addr[3], d->addr[2],
+                d->addr[1], d->addr[0], d->name, company_name(d->company), d->rssi);
+    }
+    fclose(f);
+    char msg[80];
+    snprintf(msg, sizeof(msg), "ZAPISANO %d\n%s", n, path);
+    tool_view_toast(msg, TOOL_TOAST_OK);
+}
+
 static void on_close(void)
 {
     ble_link_scan_stop();
@@ -182,6 +208,7 @@ void ble_scan_open(void)
     }
     s_dev_cnt = 0;
     s_list = tool_view_open("BLE SKAN", on_close);
+    tool_view_add_action("ZAPIS", act_save);
     if (ble_link_scan_start(on_adv) != ESP_OK) {
         tool_view_toast("SKAN NIEDOSTĘPNY", TOOL_TOAST_ERR);
         return;
