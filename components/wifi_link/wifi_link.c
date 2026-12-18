@@ -259,8 +259,9 @@ static int by_rssi(const void *a, const void *b)
     return ((const wifi_ap_record_t *)b)->rssi - ((const wifi_ap_record_t *)a)->rssi;
 }
 
-/* Scan, then try the known networks in range from the strongest; caller holds the mutex, driver up */
-static esp_err_t ntp_via_known(void)
+/* Scan, then connect to the strongest known network in range; caller holds the mutex, driver up.
+ * ssid_out (>= 33 B, optional) gets the network name. */
+static esp_err_t connect_best_known(char *ssid_out)
 {
     static wifi_ap_record_t aps[20];
     uint16_t n = sizeof(aps) / sizeof(aps[0]);
@@ -277,11 +278,22 @@ static esp_err_t ntp_via_known(void)
             continue;
         }
         if (connect(ssid, pass) == ESP_OK) {
-            err = sync_time();
-            esp_wifi_disconnect();
-            break;
+            if (ssid_out) {
+                strlcpy(ssid_out, ssid, 33);
+            }
+            return ESP_OK;
         }
         err = ESP_ERR_TIMEOUT;
+    }
+    return err;
+}
+
+static esp_err_t ntp_via_known(void)
+{
+    esp_err_t err = connect_best_known(NULL);
+    if (err == ESP_OK) {
+        err = sync_time();
+        esp_wifi_disconnect();
     }
     return err;
 }
@@ -407,6 +419,65 @@ void wifi_link_promisc_stop(void)
     }
 }
 
+/* ---------- STA session (LAN tools): connected until _stop() ---------- */
+
+static TaskHandle_t s_sta_task;
+static wifi_link_sta_cb_t s_sta_cb;
+static char s_sta_ssid[33];          /* empty = strongest known */
+static esp_netif_t *s_sta_netif;
+
+static void sta_task(void *arg)
+{
+    char ssid[33] = "";
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    esp_err_t err = driver_up();
+    if (err == ESP_OK) {
+        if (s_sta_ssid[0]) {
+            char pass[65];
+            strlcpy(ssid, s_sta_ssid, sizeof(ssid));
+            err = nets_get(ssid, pass, sizeof(pass)) ? connect(ssid, pass) : ESP_ERR_NOT_FOUND;
+        } else {
+            err = connect_best_known(ssid);
+        }
+        s_sta_cb(err, ssid);
+        if (err == ESP_OK) {
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+            esp_wifi_disconnect();
+        }
+        driver_down();
+    } else {
+        s_sta_cb(err, ssid);
+    }
+    xSemaphoreGive(s_mutex);
+    s_sta_task = NULL;
+    vTaskDelete(NULL);
+}
+
+esp_err_t wifi_link_sta_start(const char *ssid, wifi_link_sta_cb_t cb)
+{
+    for (int i = 0; s_sta_task && i < 100; i++) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    if (s_sta_task) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    s_sta_cb = cb;
+    strlcpy(s_sta_ssid, ssid ? ssid : "", sizeof(s_sta_ssid));
+    return xTaskCreate(sta_task, "wifi_sta", 3584, NULL, 4, &s_sta_task) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+void wifi_link_sta_stop(void)
+{
+    if (s_sta_task) {
+        xTaskNotifyGive(s_sta_task);
+    }
+}
+
+esp_netif_t *wifi_link_netif(void)
+{
+    return s_sta_netif;
+}
+
 /* Sync after boot, then once a day (retry after 30 min on failure) */
 static void ntp_task(void *arg)
 {
@@ -475,7 +546,7 @@ void wifi_link_init(void)
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_ERROR_CHECK(err);
     }
-    esp_netif_create_default_wifi_sta();
+    s_sta_netif = esp_netif_create_default_wifi_sta();
     esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, on_event, NULL);
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL);
     xTaskCreate(ntp_task, "ntp", 4096, NULL, 3, NULL);

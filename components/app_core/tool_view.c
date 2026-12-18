@@ -1,5 +1,6 @@
 #include "tool_view.h"
 #include "ui_theme.h"
+#include "screen_power.h"
 
 #define LIST_W      340
 #define LIST_H      290
@@ -93,6 +94,7 @@ static lv_obj_t *open_view(const char *title, tool_view_close_cb_t on_close, boo
     s_on_close = on_close;
     s_action_cnt = 0;
 
+    screen_power_hold(true);
     s_root = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s_root);
     lv_obj_set_size(s_root, UI_SCREEN_SIZE, UI_SCREEN_SIZE);
@@ -186,6 +188,7 @@ bool tool_view_close(void)
     lv_obj_delete(s_root);
     s_root = NULL;
     s_status = NULL;
+    screen_power_hold(false);
     tool_view_close_cb_t cb = s_on_close;
     s_on_close = NULL;
     if (cb) {

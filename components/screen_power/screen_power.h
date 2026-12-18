@@ -18,6 +18,9 @@ void screen_power_apply(void);
 /* Flashlight: brightness 255 and no timeout while on. */
 void screen_power_set_flashlight(bool on);
 
+/* Keep the screen on (no timeout, normal brightness) while a tool is open. */
+void screen_power_hold(bool on);
+
 /* Returns true if the screen was dark (the caller should then not act on the event that woke it). */
 bool screen_power_wake(void);
 

@@ -45,5 +45,14 @@ esp_err_t wifi_link_set_channel(uint8_t channel);      /* also for channel hoppi
 bool wifi_link_promisc_active(void);
 void wifi_link_promisc_stop(void);
 
+/*
+ * STA session for LAN tools: connect to the given known network (NULL = strongest known in range)
+ * and stay connected until _stop(). cb(result, ssid) runs in the session task once connected (or failed).
+ */
+typedef void (*wifi_link_sta_cb_t)(esp_err_t result, const char *ssid);
+esp_err_t wifi_link_sta_start(const char *ssid, wifi_link_sta_cb_t cb);
+void wifi_link_sta_stop(void);
+struct esp_netif_obj *wifi_link_netif(void);    /* the STA netif (IP info, lwIP netif) */
+
 /* Active scan, blocking (~2-3 s). *count: in = capacity, out = found (sorted by RSSI). */
 esp_err_t wifi_link_scan(wifi_ap_record_t *out, uint16_t *count);

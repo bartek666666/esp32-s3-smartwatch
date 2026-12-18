@@ -26,6 +26,7 @@
 #include "files.h"
 #include "wifi_tools.h"
 #include "ble_tools.h"
+#include "lan_tools.h"
 #include "usb_modes.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -205,6 +206,15 @@ static const quick_menu_item_t s_menu_ble[QUICK_MENU_SEGMENTS] = {
     {.label = NULL},
 };
 
+static const quick_menu_item_t s_menu_net[QUICK_MENU_SEGMENTS] = {
+    {.label = "LAN SKAN", .action = lan_scan_open},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+    {.label = NULL},
+};
+
 static const quick_menu_item_t s_menu_tools[QUICK_MENU_SEGMENTS] = {
     {.label = "PLIKI SD", .action = act_files},
     {.label = "DYSK USB", .action = act_usb_disk},
@@ -219,7 +229,7 @@ static const quick_menu_item_t s_menu_apps[QUICK_MENU_SEGMENTS] = {
     {.label = "INFO", .action = act_info},
     {.label = "WIFI", .submenu = s_menu_wifi},
     {.label = "BLE", .submenu = s_menu_ble},
-    {.label = NULL},            /* SIEĆ */
+    {.label = "SIEĆ", .submenu = s_menu_net},
     {.label = "NARZĘDZIA", .submenu = s_menu_tools},
 };
 
